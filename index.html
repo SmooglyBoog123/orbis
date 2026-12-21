@@ -27,7 +27,7 @@
 <section id="sheet" class="sheet glass">
   <div class="grab"><i></i></div>
   <header id="sheetHead" class="sh-head">
-    <div class="sh-title"><h1 id="title">World</h1><span id="count"></span></div>
+    <div class="sh-title"><h1 id="title">World</h1><span id="count"></span><button id="histBtn" class="iconbtn hist" aria-label="Recent quizzes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></button></div>
     <div id="sets" class="seg"></div>
     <div class="actions">
       <button id="optsBtn" class="iconbtn" aria-label="Quiz options"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
@@ -72,6 +72,11 @@
   </div>
   <div id="svList" class="sv-list"></div>
   <button id="helpBtn" class="textbtn sv-help">Help</button>
+</div>
+
+<div id="history" class="overlay hidden">
+  <div class="sv-bar"><h2>Recent</h2><button id="histClose" class="textbtn">Done</button></div>
+  <div id="histList" class="sv-list"></div>
 </div>
 
 <div id="help" class="overlay hidden">
