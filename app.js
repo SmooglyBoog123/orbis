@@ -324,6 +324,9 @@ const COL = {
   q: ['#fbfaf4', '#f3cf57', '#ef9a48', '#e0574c'], qd: ['#2fbf63', '#f3cf57', '#ef9a48', '#e0574c'], wrong: '#e0574c'
 };
 
+// satellite practice (study.js); declared here because drawing and gestures check it
+const ST = { on: false };
+
 const canvas = $('#map');
 const ctx = canvas.getContext('2d');
 const P = d3.geoOrthographic().clipAngle(90).precision(0.6);
@@ -345,11 +348,11 @@ function resize() {
   document.body.classList.toggle('kb', kb > 80);
   S.kb = kb > 80 ? kb : 0;
   layoutSheet();
-  if (changed && S.view) { refit(); }
+  if (changed && S.view) { if (ST.on) ST.relayout(); else refit(); }
   request();
 }
 function availRect() {
-  const top = S.top, bottom = Q.on ? (Q.mode === 'type' ? S.kb + 76 + safeBottom() : 16 + safeBottom()) : S.bottom;
+  const top = S.top, bottom = ST.on ? 150 + safeBottom() : Q.on ? (Q.mode === 'type' ? S.kb + 76 + safeBottom() : 16 + safeBottom()) : S.bottom;
   return { x: 0, y: top, w: S.W, h: Math.max(120, S.H - top - bottom) };
 }
 function safeBottom() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sbpx')) || 0; }
@@ -623,6 +626,7 @@ function frame(t) {
   let more = false;
   if (S.anim) { more = stepAnim(t) || more; }
   if (S.inertia) { more = stepInertia(t) || more; }
+  if (ST.on) { ST.draw(t); if (more) request(); return; }
   const t0 = now(), rebuilt = !!(S.view && (S.globe || S.live || S.moving));
   if (rebuilt) S.scene = buildScene(S.cam, clamp(lvFor(S.cam.k) + S.boost, 3, 30));
   draw(t);
@@ -834,7 +838,7 @@ async function go(v, opts = {}) {
   }, true);
 }
 function goUp() { if (Q.on || !S.view || S.view.lvl === 0) return; go(parentOf(S.view)); }
-function refit() { if (!S.view || Q.on) return; stopMotion(); S.cam = camForView(S.view); S.kFit = S.cam.k; S.globe = S.view.lvl === 0; S.live = false; rebuild(); }
+function refit() { if (!S.view || Q.on || ST.on) return; stopMotion(); S.cam = camForView(S.view); S.kFit = S.cam.k; S.globe = S.view.lvl === 0; S.live = false; rebuild(); }
 function refreshItems() { S.items = itemsOf(S.view, S.set); S.itemSet = new Set(S.items); }
 function busy(d) { S.busy += d; $('#loadbar').classList.toggle('on', S.busy > 0); }
 let toastT = 0;
@@ -853,7 +857,7 @@ canvas.addEventListener('pointerdown', e => {
   clearTimeout(commitTimer);
   if (S.anim && S.anim.locked) return;
   if (S.anim || S.inertia) { const wasInertia = !!S.inertia; stopMotion(); if (wasInertia) G = { quiet: true }; }
-  if (sheetState !== 'peek' && !Q.on) setSheet('peek');
+  if (sheetState !== 'peek' && !Q.on && !ST.on) setSheet('peek');
   closeOpts();
   if (ptrs.size === 1) {
     const p = pt(e);
@@ -919,10 +923,10 @@ let wheelT = 0;
 // Every level is the same globe: dragging turns it, pinching changes its size.
 const K_MAX = DEG / 0.0005;
 function kMin() { return S.globe ? Math.min(availRect().w, availRect().h) * 0.45 * 0.85 : 0.6 * (S.kFit || S.cam.k); }
-function kMaxNow() { return S.globe ? Math.min(availRect().w, availRect().h) * 0.45 * 6 : K_MAX; }
+function kMaxNow() { return ST.on ? 9000 : S.globe ? Math.min(availRect().w, availRect().h) * 0.45 * 6 : K_MAX; }
 // how far the centre may wander from the place being shown (lon/lat box)
 function camBounds() {
-  const v = S.view; if (!v || v.lvl === 0) return null;
+  const v = S.view; if (!v || v.lvl === 0 || ST.on) return null;
   const b = v.box, w = b[2] - b[0], h = b[3] - b[1];
   const mx = w * 0.3 + 1, my = h * 0.3 + 1, extra = insetBoxes(v).length ? h * 0.8 : 0;
   return [b[0] - mx, Math.max(-85, b[1] - my - extra), b[2] + mx, Math.min(85, b[3] + my)];
@@ -931,6 +935,11 @@ function camBounds() {
 function startMoving() { if (!S.moving) { S.boost = S.learned || 0; S.fast = 0; S.moving = true; } }
 function panBy(dx, dy) {
   const k = S.cam.k;
+  if (ST.on) {
+    S.cam.lon = wrap(S.cam.lon - dx / (k * Math.max(0.3, Math.cos(S.cam.lat * RAD))) * DEG);
+    S.cam.lat = clamp(S.cam.lat + dy / k * DEG, -85, 85);
+    startMoving(); request(); return;
+  }
   if (S.globe) {
     S.cam.lon = wrap(S.cam.lon - dx / k * DEG);
     S.cam.lat = clamp(S.cam.lat + dy / k * DEG, -70, 75);
@@ -956,7 +965,7 @@ function zoomBy(f, x, y) {
   if (k < lo) k = lo * Math.pow(k / lo, 0.3);
   const f2 = k / S.cam.k;
   S.cam.k = k;
-  if (S.globe) { startMoving(); request(); return; }
+  if (S.globe && !ST.on) { startMoving(); request(); return; }
   // keep the spot under the fingers where it is
   panBy((x - S.cam.x) * (1 - f2), (y - S.cam.y) * (1 - f2));
 }
@@ -1067,6 +1076,7 @@ function placeCallout() {
 callout.addEventListener('click', () => { if (!Q.on && S.callout && canEnter(S.callout.f)) go(viewOf(S.callout.f)); });
 
 function onTap(x, y) {
+  if (ST.on) { ST.tap(x, y); return; }
   if (Q.on) { quizTap(x, y); return; }
   const f = hitAt(x, y);
   if (!f) { S.sel = null; hideCallout(); markRow(); request(); return; }
@@ -1088,7 +1098,7 @@ function layoutSheet() {
   S.top = st + 62;
   const wide = S.W >= 700;
   S.bottom = wide ? 16 : peekH;
-  setSheet(Q.on ? 'hidden' : sheetState, false);
+  setSheet(Q.on || ST.on ? 'hidden' : sheetState, false);
 }
 function setSheet(state, anim = true) {
   sheetState = state;
@@ -1150,11 +1160,14 @@ function renderSheet() {
   layoutSheet();
 }
 function bestKey(mode) {
-  const o = store.s.opts;
+  const o = mode === 'sat' ? { outlines: 1, tries: 1, count: store.s.opts.count } : store.s.opts;
   return [S.view.key, S.set, mode, o.outlines, o.tries, isDotSet(S.set) && S.set === 'cities' ? o.count : ''].join('|');
 }
 function renderBest() {
-  for (const m of ['click', 'type']) {
+  document.querySelector('.mode[data-mode="sat"]').classList.toggle('hidden', !isDotSet(S.set));
+  $('#todayCard').classList.toggle('hidden', S.view.lvl !== 0);
+  if (ST.renderChip) ST.renderChip();
+  for (const m of ['click', 'type', 'sat']) {
     const b = store.s.best[bestKey(m)];
     document.querySelector(`[data-best="${m}"]`).textContent = b ? b.pct + '%' : '';
   }
@@ -1162,6 +1175,8 @@ function renderBest() {
 // ---- scores
 const ICON_CLICK = '<svg viewBox="0 0 24 24"><path d="M9 4v9l-2.2-2a1.6 1.6 0 0 0-2.3 2.2L9 18c1 1.3 2.2 2 3.8 2H15a4 4 0 0 0 4-4v-4.5a1.5 1.5 0 0 0-3 0V11V9.5a1.5 1.5 0 0 0-3 0V11V8.5a1.5 1.5 0 0 0-3 0V4a1.5 1.5 0 0 0-3 0z"/></svg>';
 const ICON_TYPE = '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M10.5 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></svg>';
+const ICON_SAT = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/></svg>';
+const MODE_ICON = { click: ICON_CLICK, type: ICON_TYPE, sat: ICON_SAT }, MODE_NAME = { click: 'Click', type: 'Type', sat: 'Satellite' };
 function scoreClass(p) { return p == null ? '' : p >= 90 ? 's-hi' : p >= 60 ? 's-mid' : 's-lo'; }
 // best result for a place/set/mode with any options
 function bestAny(viewKey, set, mode) {
@@ -1190,13 +1205,13 @@ function renderList() {
   for (const s of setsOf(v)) {
     const row = document.createElement('div'); row.className = 'srow';
     const name = document.createElement('span'); name.textContent = setLabel(s); row.appendChild(name);
-    for (const m of ['click', 'type']) {
+    for (const m of isDotSet(s) ? ['click', 'type', 'sat'] : ['click', 'type']) {
       const b = bestAny(v.key, s, m);
       const pill = document.createElement('button');
       pill.className = 'pill ' + scoreClass(b && b.pct);
-      pill.innerHTML = (m === 'click' ? ICON_CLICK : ICON_TYPE) + '<b></b>';
+      pill.innerHTML = MODE_ICON[m] + '<b></b>';
       pill.querySelector('b').textContent = b ? b.pct + '%' : '–';
-      pill.setAttribute('aria-label', (m === 'click' ? 'Click' : 'Type') + ' quiz, ' + setLabel(s));
+      pill.setAttribute('aria-label', MODE_NAME[m] + ' quiz, ' + setLabel(s));
       pill.addEventListener('click', () => {
         if (S.set !== s) { S.set = s; S.setFor[v.key] = s; S.sel = null; hideCallout(); refreshItems(); renderSheet(); rebuild(); }
         startQuiz(m);
@@ -1248,7 +1263,7 @@ function openHistory() {
     const b = document.createElement('b'); b.textContent = r.t + ' · ' + r.sl;
     const d = new Date(r.d), ds = d.toDateString();
     const when = ds === today ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ds === yest ? 'Yesterday' : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
-    const tags = [r.m === 'click' ? 'Click' : 'Type'];
+    const tags = [MODE_NAME[r.m]];
     if (!r.o) tags.push('no outlines');
     if (r.tr === 1) tags.push('1 try');
     if (r.n) tags.push(r.n + ' places');
@@ -1331,7 +1346,7 @@ function buildSearch() {
   return out;
 }
 function openSearch() {
-  if (Q.on) return;
+  if (Q.on || ST.on) return;
   $('#searchview').classList.remove('hidden');
   const q = $('#q'); q.value = ''; renderSearch('');
   q.focus();
@@ -1394,6 +1409,7 @@ const answer = $('#answer');
 for (const b of document.querySelectorAll('.mode')) b.addEventListener('click', () => startQuiz(b.dataset.mode));
 function startQuiz(mode) {
   if (!S.items.length || S.anim) return;
+  if (mode === 'sat') { ST.startSet(); return; }
   closeOpts(); hideCallout(); S.sel = null; markRow();
   const o = store.s.opts;
   Object.assign(Q, {
@@ -1489,7 +1505,7 @@ $('#typebar').addEventListener('submit', e => {
 });
 $('#skip').addEventListener('pointerdown', e => e.preventDefault());   // keep the keyboard up
 $('#skip').addEventListener('click', () => { if (!Q.on || Q.lock) return; Q.tries = Q.maxTries - 1; miss(null); answer.focus(); });
-$('#quit').addEventListener('click', () => endQuiz());
+$('#quit').addEventListener('click', () => ST.on ? ST.quit() : endQuiz());
 function finishQuiz() {
   const ms = now() - Q.t0, n = Q.items.length, pct = Math.round(Q.score / n * 100);
   $('#qprog').style.width = '100%';
@@ -1509,8 +1525,8 @@ function finishQuiz() {
   Q.cur = null;
   setTimeout(() => $('#result').classList.remove('hidden'), 350);
 }
-$('#rAgain').addEventListener('click', () => { const mode = Q.mode; $('#result').classList.add('hidden'); endQuiz(true); startQuiz(mode); });
-$('#rDone').addEventListener('click', () => { $('#result').classList.add('hidden'); endQuiz(); });
+$('#rAgain').addEventListener('click', () => { if (ST.on) { ST.again(); return; } const mode = Q.mode; $('#result').classList.add('hidden'); endQuiz(true); startQuiz(mode); });
+$('#rDone').addEventListener('click', () => { if (ST.on) { ST.quit(); return; } $('#result').classList.add('hidden'); endQuiz(); });
 function endQuiz(quick) {
   clearInterval(Q.timer);
   Q.on = false; Q.cur = null; Q.state = new Map(); Q.blink = null;
@@ -1555,7 +1571,7 @@ async function boot() {
   if (S.view.lvl === 0) {
     let last = now();
     const spin = () => {
-      if (S.view.lvl !== 0 || ptrs.size || S.anim || S.sel || Q.on || S.stopSpin) return;
+      if (S.view.lvl !== 0 || ptrs.size || S.anim || S.sel || Q.on || ST.on || S.stopSpin) return;
       const t = now(); S.cam.lon = wrap(S.cam.lon + (t - last) * 0.004); last = t; request(); requestAnimationFrame(spin);
     };
     canvas.addEventListener('pointerdown', () => S.stopSpin = true, { once: true });

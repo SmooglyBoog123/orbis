@@ -9,8 +9,18 @@ Phone geography quizzes from the globe down to cities. Plain HTML/CSS/JS for Git
 - Options: **Outlines** on/off (off hides the lines between the places asked, and hides city dots), **Tries** 3 or 1, **Places** 10/25/50/All (cities only, biggest first).
 - Colours: white = right first time (green for city dots), yellow second, orange third, red missed. Best score per quiz + options shows on the button.
 
+## Today (MapTap study)
+- **Today** gives a daily mix sized to 10, 20 or 30 minutes: reviews that are due, places missed in MapTap, and new places in small neighbourhoods. You tap a bare satellite globe and see the distance, points and country outline.
+- **Points** use MapTap's published rules: 100 within 22 km, about 95 at 250 km, 81 at 1,000 km.
+- **Spacing** is FSRS-5 with its default weights, aiming for 85% remembered, longest gap 180 days. Within 110 km = easy, 250 km = known, 600 km = shaky, farther = missed (comes back in the same session).
+- **MapTap sync** uses the official API (https://maptap.gg/api) with the player's own key: first time the 1,000 weakest places, later only what was played since. Read-only. The key is kept in this browser's storage and is left out of backups. **Never put a key in this repo.** MapTap's terms ban scraping, so nothing else is read from the site.
+- A MapTap result counts as a review. **Type in a game** does the same by hand.
+- **Satellite** on a Cities or Capitals tab quizzes that place on the same globe; only misses go into the reviews.
+
 ## Files
 - `index.html`, `style.css`, `app.js` – the app (sections listed at the top of app.js).
+- `sat.js` – satellite globe (WebGL) using NASA Blue Marble tiles from NASA EOSDIS GIBS (public domain), kept offline once seen.
+- `learn.js` – scheduler, MapTap sync, choosing what to study. `study.js` – Today, tap practice, backup screens.
 - `lib/d3.min.js` – d3 v7 (projection/drawing maths only).
 - `data/world.json` – all countries + coarse borders; `data/places.json` – regions and 7,342 places; `data/c0..c5.json` – full-detail borders per continent (Africa, Asia, Europe, North America, Oceania, South America), loaded when first opened.
 - `sw.js` – offline cache. **Raise `VERSION` after changing any file.**

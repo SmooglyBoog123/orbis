@@ -1,0 +1,267 @@
+'use strict';
+/* Orbis learning engine: what to study and when.
+   Sections: distance + MapTap scoring · FSRS scheduler · saved data · MapTap sync · picking places · building a session */
+
+// ============================================================ distance + MapTap scoring
+const DAY = 864e5;
+function kmBetween(a, b) { return d3.geoDistance(a, b) * 6371; }
+function ptsFor(km) { return km <= 22 ? 100 : km > 16250 ? 0 : Math.round(100 * Math.exp(-3.5 * km / 16250)); }   // maptap.gg/faq
+// 4 = spot on, 3 = known (250 km ≈ 95 points), 2 = shaky, 1 = missed
+function gradeKm(km) { return km <= 110 ? 4 : km <= 250 ? 3 : km <= 600 ? 2 : 1; }
+function gradePts(p) { return p >= 98 ? 4 : p >= 95 ? 3 : p >= 88 ? 2 : 1; }
+function dayStart(t) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function addDays(t, n) { const d = new Date(dayStart(t)); d.setDate(d.getDate() + n); return d.getTime(); }
+function dayKey(t) { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+// ============================================================ FSRS-5 (open spaced-repetition scheduler, default weights)
+// s = stability: days until the chance of remembering falls to 90%. d = difficulty, 1–10.
+const FSRS = (() => {
+  const w = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621];
+  const F = 19 / 81, KEEP = 0.85, MAX = 180;
+  const d0 = g => clamp(w[4] - Math.exp(w[5] * (g - 1)) + 1, 1, 10);
+  const recall = (s, days) => Math.pow(1 + F * Math.max(0, days) / s, -0.5);
+  const interval = s => clamp(Math.round(s / F * (Math.pow(KEEP, -2) - 1)), 1, MAX);
+  function rate(c, g, t) {
+    if (!c.s) { c.s = w[g - 1]; c.d = d0(g); }
+    else {
+      const days = (t - c.l) / DAY;
+      if (dayKey(t) === dayKey(c.l)) c.s *= Math.exp(w[17] * (g - 3 + w[18]));
+      else {
+        const r = recall(c.s, days);
+        if (g === 1) c.s = Math.min(c.s, w[11] * Math.pow(c.d, -w[12]) * (Math.pow(c.s + 1, w[13]) - 1) * Math.exp(w[14] * (1 - r)));
+        else c.s *= 1 + Math.exp(w[8]) * (11 - c.d) * Math.pow(c.s, -w[9]) * (Math.exp(w[10] * (1 - r)) - 1) * (g === 2 ? w[15] : g === 4 ? w[16] : 1);
+      }
+      const nd = c.d - w[6] * (g - 3) * (10 - c.d) / 9;
+      c.d = clamp(w[7] * d0(4) + (1 - w[7]) * nd, 1, 10);
+    }
+    c.s = clamp(c.s, 0.1, 3650);
+    c.l = t; c.r = (c.r || 0) + 1;
+    if (g === 1) { c.x = (c.x || 0) + 1; c.u = t + 6e5; }   // missed: back in 10 minutes
+    else c.u = addDays(t, interval(c.s));
+    return c;
+  }
+  return { rate, recall, interval };
+})();
+
+// ============================================================ saved data
+const L = (() => {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem('orbis.learn.v1')) || {}; } catch (e) { s = {}; }
+  return s;
+})();
+L.cards = L.cards || {};      // id → { n name, c country, a lat, o lon, s, d, l last, u due, r reviews, x misses, k last km }
+L.mt = L.mt || {};            // id → { n, c, a, o, p plays, v average, z last score, t last played }
+L.log = L.log || {};          // day → { n answers, p points, ms, w new }
+L.min = L.min || 20; L.sec = L.sec || 14; if (L.confirm === undefined) L.confirm = 1;
+function saveL() { try { localStorage.setItem('orbis.learn.v1', JSON.stringify(L)); } catch (e) { toast('Storage is full'); } }
+// the MapTap key is kept apart so it never ends up in a backup
+const mtKey = { get: () => { try { return localStorage.getItem('orbis.maptap.key') || ''; } catch (e) { return ''; } }, set(v) { v ? localStorage.setItem('orbis.maptap.key', v) : localStorage.removeItem('orbis.maptap.key'); } };
+
+// ============================================================ matching MapTap places to Orbis places
+const r3 = v => Math.round(v * 1000) / 1000;
+function cityId(c) { return 'o:' + norm(c.name) + ':' + c.lat.toFixed(1) + ':' + c.lon.toFixed(1); }
+let cityGrid = null;
+function gridOf() {
+  if (cityGrid) return cityGrid;
+  cityGrid = new Map();
+  for (const c of D.cities) { const k = Math.floor(c.lat) + ':' + Math.floor(c.lon); let a = cityGrid.get(k); if (!a) cityGrid.set(k, a = []); a.push(c); }
+  return cityGrid;
+}
+function matchCity(name, lat, lon) {
+  const g = gridOf(), n = norm(name.split(',')[0]);
+  let best = null, bd = 30;
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    const lo = Math.floor(lon) + j, a = g.get((Math.floor(lat) + i) + ':' + (lo > 179 ? lo - 360 : lo < -180 ? lo + 360 : lo));
+    if (a) for (const c of a) {
+      const km = kmBetween([c.lon, c.lat], [lon, lat]);
+      if (km < bd && (norm(c.name) === n || c.alts.some(x => norm(x) === n))) { bd = km; best = c; }
+    }
+  }
+  return best;
+}
+function idFor(name, lat, lon) { const c = matchCity(name, lat, lon); return c ? cityId(c) : 'm:' + norm(name); }
+function cityLabel(c) {
+  const co = D.countries[c.country];
+  const big = ['USA', 'CAN', 'AUS', 'BRA', 'IND', 'CHN', 'RUS', 'MEX', 'ARG', 'IDN', 'PAK'].includes(co.code) && c.region && norm(c.region.name) !== norm(c.name);
+  return { n: c.name, c: (big ? c.region.name + ', ' : '') + co.name };
+}
+// "Concord, New Hampshire, USA" → name "Concord", rest "New Hampshire, USA"
+function splitPlace(p, country) { const i = p.indexOf(','); return i < 0 ? { n: p, c: country || '' } : { n: p.slice(0, i).trim(), c: p.slice(i + 1).trim() }; }
+function newCard(id, src) { return L.cards[id] || (L.cards[id] = { n: src.n, c: src.c, a: src.a, o: src.o }); }
+
+// ============================================================ MapTap sync (official API, read-only)
+const MT = { busy: false, err: '' };
+async function mtFetch(path) {
+  const r = await fetch('https://maptap.gg/api/v1/' + path, { headers: { Authorization: 'Bearer ' + mtKey.get() }, cache: 'no-store', referrerPolicy: 'no-referrer' });
+  if (r.status === 401) throw new Error('MapTap didn’t accept that key');
+  if (r.status === 429) throw new Error('MapTap is busy. Try again in a minute');
+  if (!r.ok) throw new Error('MapTap error ' + r.status);
+  return r.json();
+}
+async function mtSync(force) {
+  if (!mtKey.get() || MT.busy) return false;
+  if (!force && L.sync && Date.now() - L.sync < 6e5) return false;
+  MT.busy = true; MT.err = '';
+  try {
+    await D.placesReady;
+    const t = Date.now(), first = !L.sync;
+    // an hour of overlap so nothing falls between two syncs; repeats are ignored
+    const q = first ? 'me/places?limit=1000' : 'me/places?limit=1000&since=' + encodeURIComponent(new Date(L.sync - 36e5).toISOString());
+    const j = await mtFetch(q);
+    const got = applyPlaces(j.places || [], first, t);
+    if (j.player && j.player.nickname) L.nick = j.player.nickname;
+    L.sync = t; saveL();
+    MT.last = got;
+    return got;
+  } catch (e) { MT.err = e instanceof TypeError ? 'Offline' : e.message; return false; }
+  finally { MT.busy = false; }
+}
+// Turn MapTap results into learning evidence. A place you just played counts as a review.
+function applyPlaces(list, first, t) {
+  const out = { places: 0, missed: 0 };
+  list.forEach((p, i) => {
+    if (typeof p.lat !== 'number' || typeof p.lng !== 'number' || !p.place) return;
+    const id = idFor(p.place, p.lat, p.lng), nm = splitPlace(p.place, p.country);
+    const played = p.lastPlayed ? Date.parse(p.lastPlayed) : 0, old = L.mt[id];
+    const m = L.mt[id] = { n: nm.n, c: nm.c, a: r3(p.lat), o: r3(p.lng), p: p.plays || 1, v: p.averageScore, z: p.lastScore == null ? null : p.lastScore, t: played || 0, ct: old && old.ct !== undefined ? old.ct : contOfId(id, p.lat, p.lng) };
+    if (old && played && old.t === played) return;
+    out.places++;
+    const c = L.cards[id];
+    if (played && m.z != null) {
+      if (c && c.l && played <= c.l + 6e4) return;
+      const g = gradePts(m.z);
+      FSRS.rate(newCard(id, m), g, played);
+      L.cards[id].k = null;
+      if (g === 1 || g === 2) { out.missed++; L.cards[id].u = Math.min(L.cards[id].u, t); }
+    } else if (first && !c && m.v >= 95) {
+      // long-known place without a date: trust it, and spread the first checks over the coming weeks
+      const k = newCard(id, m);
+      k.s = 30; k.d = 5; k.l = t; k.r = 1; k.u = addDays(t, 14 + (i * 37) % 46);
+    }
+  });
+  return out;
+}
+// Backup route: a game typed in by hand. rows = [{ city, score }]
+function applyGame(rows, t) {
+  let n = 0;
+  for (const r of rows) {
+    if (!r.city || r.score == null) continue;
+    const id = cityId(r.city), g = gradePts(r.score), lb = cityLabel(r.city), old = L.mt[id];
+    L.mt[id] = { n: lb.n, c: lb.c, a: r3(r.city.lat), o: r3(r.city.lon), p: old ? old.p + 1 : 1, v: old ? (old.v * old.p + r.score) / (old.p + 1) : r.score, z: r.score, t };
+    FSRS.rate(newCard(id, L.mt[id]), g, t);
+    if (g <= 2) L.cards[id].u = Math.min(L.cards[id].u, t);
+    n++;
+  }
+  saveL();
+  return n;
+}
+
+// ============================================================ picking places
+// Orbis places already know their country, which is far quicker than testing every border
+let cityById = null;
+function contOfId(id, lat, lon) {
+  if (!cityById) cityById = new Map(D.cities.map(c => [cityId(c), c]));
+  const c = cityById.get(id);
+  return c ? D.countries[c.country].cont : continentOf(lat, lon);
+}
+function continentOf(lat, lon) { const co = countryAt(lon, lat); return co ? co.cont : -1; }
+// How you do on each continent in MapTap (used to aim new places at weaker areas).
+function contAverages() {
+  const sum = {}, cnt = {};
+  for (const id in L.mt) { const m = L.mt[id]; if (m.ct === undefined) m.ct = contOfId(id, m.a, m.o); sum[m.ct] = (sum[m.ct] || 0) + m.v; cnt[m.ct] = (cnt[m.ct] || 0) + 1; }
+  const out = {};
+  for (const k in sum) if (cnt[k] >= 5) out[k] = sum[k] / cnt[k];
+  return out;
+}
+// Two lists, best first: places missed in MapTap, and well-known places never seen.
+function candidates() {
+  const t = Date.now(), weak = [], fresh = [];
+  for (const id in L.mt) {
+    if (L.cards[id]) continue;
+    const m = L.mt[id], est = m.z != null ? m.z : m.v;
+    if (est >= 95) continue;
+    weak.push({ id, n: m.n, c: m.c, a: m.a, o: m.o, pr: (100 - est) + (m.t && t - m.t < 7 * DAY ? 25 : 0) });
+  }
+  const av = contAverages();
+  for (const c of D.cities) {
+    if ((c.rank || 0) > 7) continue;
+    const id = cityId(c);
+    if (L.cards[id] || L.mt[id]) continue;
+    const co = D.countries[c.country], a = av[co.cont];
+    const lb = cityLabel(c);
+    fresh.push({ id, n: lb.n, c: lb.c, a: r3(c.lat), o: r3(c.lon), pr: 40 - 4 * (c.rank || 0) + ((c.flags & 1) ? 12 : 0) + (a ? clamp(95 - a, 0, 15) : 0) });
+  }
+  const by = (x, y) => y.pr - x.pr;
+  return { weak: weak.sort(by), fresh: fresh.sort(by) };
+}
+// Take n places in small neighbourhoods: the most useful one, then up to 3 good ones near it.
+function takeBlocks(list, n) {
+  const pool = list.slice(0, 400), blocks = [];
+  let got = 0;
+  while (got < n && pool.length) {
+    const a = pool.shift(), b = [a];
+    for (let i = 0; i < pool.length && b.length < 4 && got + b.length < n; i++) {
+      if (pool[i].pr >= a.pr * 0.55 && kmBetween([a.o, a.a], [pool[i].o, pool[i].a]) < 1200) { b.push(pool[i]); pool.splice(i--, 1); }
+    }
+    blocks.push(b); got += b.length;
+  }
+  return blocks;
+}
+
+// ============================================================ building a session
+function dueCards(t) {
+  const end = addDays(t, 1) - 1, out = [];
+  for (const id in L.cards) { const c = L.cards[id]; if (c.s && c.u <= end) out.push(id); }
+  // most forgotten first, so if time runs short the right ones got done
+  return out.sort((x, y) => { const a = L.cards[x], b = L.cards[y]; return FSRS.recall(a.s, (t - a.l) / DAY) - FSRS.recall(b.s, (t - b.l) / DAY); });
+}
+// Reviews come first (up to 3/4 of the time); new places fill what is left.
+function planToday(extra) {
+  const t = Date.now(), done = L.log[dayKey(t)] || { n: 0, ms: 0 };
+  const left = Math.max(0, L.min * 6e4 - (extra ? 0 : done.ms));
+  const room = Math.floor(left / 1000 / L.sec);
+  const due = dueCards(t), rev = due.slice(0, Math.max(Math.min(due.length, 5), Math.floor(room * 0.75)));
+  const nNew = Math.max(0, Math.floor((room - rev.length) / 2.2));      // a new place takes about two goes
+  const c = candidates();
+  let nFresh = c.weak.length ? Math.round(nNew / 3) : nNew;
+  let nWeak = Math.min(c.weak.length, nNew - nFresh);
+  nFresh = Math.min(c.fresh.length, nNew - nWeak);
+  return { due: due.length, reviews: rev, blocks: [...takeBlocks(c.weak, nWeak), ...takeBlocks(c.fresh, nFresh)], fresh: nWeak + nFresh, room, done };
+}
+// Reviews are mixed up; each little block of new places is slotted in between them.
+function mixSession(plan) {
+  const q = shuffle(plan.reviews.slice()).map(id => ({ id })), blocks = shuffle(plan.blocks.slice());
+  if (!q.length) return blocks.flat().map(p => ({ id: p.id, src: p, isNew: true }));
+  const out = [], every = q.length / (blocks.length + 1);
+  let b = 0;
+  q.forEach((x, i) => { out.push(x); while (b < blocks.length && i + 1 >= every * (b + 1)) out.push(...blocks[b++].map(p => ({ id: p.id, src: p, isNew: true }))); });
+  while (b < blocks.length) out.push(...blocks[b++].map(p => ({ id: p.id, src: p, isNew: true })));
+  return out;
+}
+function learnStats() {
+  const t = Date.now(), week = [0, 0, 0, 0, 0, 0, 0];
+  let known = 0, learning = 0;
+  for (const id in L.cards) {
+    const c = L.cards[id]; if (!c.s) continue;
+    if (c.s >= 21) known++; else learning++;
+    for (let i = 0; i < 7; i++) if (c.u < addDays(t, i + 1)) { week[i]++; break; }
+  }
+  return { known, learning, week, missed: Object.keys(L.mt).filter(id => !L.cards[id] && (L.mt[id].z != null ? L.mt[id].z : L.mt[id].v) < 95).length };
+}
+function logAnswer(pts, ms, isNew) {
+  const k = dayKey(Date.now()), d = L.log[k] || (L.log[k] = { n: 0, p: 0, ms: 0, w: 0 });
+  d.n++; d.p += pts; d.ms += Math.min(ms, 6e4); if (isNew) d.w++;
+  L.sec = clamp(L.sec * 0.95 + Math.min(ms, 6e4) / 1000 * 0.05, 5, 30);
+}
+
+// ============================================================ which country is this point in?
+function countryAt(lon, lat) {
+  const x = Math.sin(lat * RAD), y = Math.cos(lat * RAD), l = lon * RAD;
+  setCull(null);
+  for (const c of D.countries) {
+    const k = featCap(c);
+    if (!k.all && Math.acos(clamp(k.sl * x + k.cl * y * Math.cos(k.lon - l), -1, 1)) > k.r + 0.01) continue;
+    if (d3.geoContains(geomOf(c, 10), [lon, lat])) return c;
+  }
+  return null;
+}
