@@ -56,7 +56,7 @@
 </div>
 
 <div id="tapbar" class="tapbar glass hidden">
-  <div id="tbAsk" class="tbrow"><button id="tbSkip" class="btn">Don’t know</button><button id="tbConfirm" class="btn primary off">Confirm</button></div>
+  <div id="tbAsk" class="tbrow"><button id="tbGuess" class="btn guess off">Guess</button><button id="tbSure" class="btn primary off">Sure</button></div>
   <div id="tbShow" class="hidden">
     <div class="tbtop"><b id="tbKm"></b><span id="tbPts"></span></div>
     <div class="tbrow"><span id="tbInfo"></span><button id="tbNext" class="btn primary">Next</button></div>
@@ -94,14 +94,12 @@
       <b id="tdN">0</b><small id="tdMix"></small>
       <button id="tdStart" class="btn primary">Start</button>
     </div>
-    <div class="opt"><span>Minutes a day</span><div id="tdMin" class="seg small"><button data-v="10">10</button><button data-v="20">20</button><button data-v="30">30</button></div></div>
-    <div class="opt"><span>Confirm taps</span><div id="tdConfirm" class="seg small"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
-    <div class="sec">MapTap</div>
+    <div class="opt"><span>Minutes a day</span><div id="tdMin" class="seg small"><button data-v="10">10</button><button data-v="20">20</button><button data-v="30">30</button></div></div>    <div class="sec">MapTap</div>
     <div class="tdbox">
       <form id="mtForm" autocomplete="off"><div id="mtOff">
         <div class="mtrow"><input id="mtKey" type="password" placeholder="API key" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button class="btn primary">Connect</button></div>
         <p id="mtHint" class="bad"></p>
-        <a href="https://maptap.gg/profile" target="_blank" rel="noopener noreferrer">Get your key: MapTap profile, Your Data, API Key</a>
+        <a href="https://maptap.gg/profile#settings" target="_blank" rel="noopener noreferrer">Get your key: MapTap profile, Settings, Your Data, API Key</a>
       </div></form>
       <div id="mtOn" class="hidden"><div class="mtrow"><div><b id="mtWho"></b><small id="mtState"></small></div><button id="mtSync" class="btn">Sync</button></div><button id="mtForget" class="textbtn">Disconnect</button></div>
       <button id="gameBtn" class="textbtn">Type in a game</button>
@@ -141,8 +139,9 @@
     <p><b>Outlines off</b> hides the lines between the places being asked (and hides city dots). <b>Tries</b> sets how many guesses each place gets. <b>Places</b> sets how many of the biggest cities are asked.</p>
     <h3>Today</h3>
     <p>A daily mix: places due for review, places you missed in MapTap, and a few new ones. Tap where you think the place is on a bare satellite globe. Within 250 km counts as known. The better you know a place, the longer until you see it again.</p>
+    <p>After you tap, choose <b>Sure</b> or <b>Guess</b>. A lucky guess comes back tomorrow. Long gaps only start once you have been sure and right on two different days.</p>
     <p>With your MapTap key connected, Orbis reads your results and weakest places. It never changes anything there. The key stays on this device.</p>
-    <p><b>Satellite</b> quizzes one country or region the same way. Only the misses are added to your reviews, because you already know roughly where to look.</p>
+    <p><b>Satellite</b> quizzes one country or region the same way. Only misses and guesses are added to your reviews, because you already know roughly where to look.</p>
     <h3>Data</h3>
     <p>Satellite picture: NASA Blue Marble, from NASA EOSDIS GIBS.</p>
     <p>Borders, regions and the 7,342 places come from Natural Earth (public domain). Scores stay on this phone.</p>

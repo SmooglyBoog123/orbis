@@ -13,9 +13,10 @@ Phone geography quizzes from the globe down to cities. Plain HTML/CSS/JS for Git
 - **Today** gives a daily mix sized to 10, 20 or 30 minutes: reviews that are due, places missed in MapTap, and new places in small neighbourhoods. You tap a bare satellite globe and see the distance, points and country outline.
 - **Points** use MapTap's published rules: 100 within 22 km, about 95 at 250 km, 81 at 1,000 km.
 - **Spacing** is FSRS-5 with its default weights, aiming for 85% remembered, longest gap 180 days. Within 110 km = easy, 250 km = known, 600 km = shaky, farther = missed (comes back in the same session).
+- **Guess / Sure** replace a confirm button. A close Guess comes back tomorrow and never counts as known. No gap is longer than 3 days until a place was right and Sure on two different days, and the next gap is at most 3 weeks (MapTap scores included, since one can be luck).
 - **MapTap sync** uses the official API (https://maptap.gg/api) with the player's own key: first time the 1,000 weakest places, later only what was played since. Read-only. The key is kept in this browser's storage and is left out of backups. **Never put a key in this repo.** MapTap's terms ban scraping, so nothing else is read from the site.
 - A MapTap result counts as a review. **Type in a game** does the same by hand.
-- **Satellite** on a Cities or Capitals tab quizzes that place on the same globe; only misses go into the reviews.
+- **Satellite** on a Cities or Capitals tab quizzes that place on the same globe; only misses and guesses go into the reviews.
 
 ## Files
 - `index.html`, `style.css`, `app.js` – the app (sections listed at the top of app.js).

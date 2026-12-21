@@ -17,11 +17,13 @@ function dayKey(t) { const d = new Date(t); return d.getFullYear() + '-' + Strin
 // s = stability: days until the chance of remembering falls to 90%. d = difficulty, 1–10.
 const FSRS = (() => {
   const w = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621];
-  const F = 19 / 81, KEEP = 0.85, MAX = 180;
+  const F = 19 / 81, KEEP = 0.85, MAX = 180, FIRST = 3, SECOND = 21;
   const d0 = g => clamp(w[4] - Math.exp(w[5] * (g - 1)) + 1, 1, 10);
   const recall = (s, days) => Math.pow(1 + F * Math.max(0, days) / s, -0.5);
   const interval = s => clamp(Math.round(s / F * (Math.pow(KEEP, -2) - 1)), 1, MAX);
-  function rate(c, g, t) {
+  // A guess is not knowledge, however close: it counts as a miss for the memory, but a close one waits until tomorrow.
+  function rate(c, near, t, guess) {
+    const g = guess ? 1 : near;
     if (!c.s) { c.s = w[g - 1]; c.d = d0(g); }
     else {
       const days = (t - c.l) / DAY;
@@ -36,8 +38,12 @@ const FSRS = (() => {
     }
     c.s = clamp(c.s, 0.1, 3650);
     c.l = t; c.r = (c.r || 0) + 1;
-    if (g === 1) { c.x = (c.x || 0) + 1; c.u = t + 6e5; }   // missed: back in 10 minutes
-    else c.u = addDays(t, interval(c.s));
+    // q = different days in a row it was right and sure; until there are two, the gap stays short (one hit can be luck)
+    if (g === 1) c.q = 0;
+    else if (g >= 3 && c.qd !== dayKey(t)) { c.q = (c.q || 0) + 1; c.qd = dayKey(t); }
+    if (near === 1) { c.x = (c.x || 0) + 1; c.u = t + 6e5; }   // missed: back in 10 minutes
+    else if (guess) c.u = addDays(t, 1);
+    else c.u = addDays(t, Math.min(interval(c.s), (c.q || 0) < 2 ? FIRST : c.q === 2 ? SECOND : MAX));
     return c;
   }
   return { rate, recall, interval };
@@ -52,8 +58,24 @@ const L = (() => {
 L.cards = L.cards || {};      // id → { n name, c country, a lat, o lon, s, d, l last, u due, r reviews, x misses, k last km }
 L.mt = L.mt || {};            // id → { n, c, a, o, p plays, v average, z last score, t last played }
 L.log = L.log || {};          // day → { n answers, p points, ms, w new }
-L.min = L.min || 20; L.sec = L.sec || 14; if (L.confirm === undefined) L.confirm = 1;
+L.min = L.min || 20; L.sec = L.sec || 14; delete L.confirm;
 function saveL() { try { localStorage.setItem('orbis.learn.v1', JSON.stringify(L)); } catch (e) { toast('Storage is full'); } }
+// One-time tidy for progress saved before Guess/Sure existed: places only ever right once are checked again,
+// spread out (at most 12 a day, over two weeks or more) so they do not pile up.
+function migrateL() {
+  if (L.ver >= 2) return;
+  const t = Date.now(), once = [];
+  for (const id in L.cards) {
+    const c = L.cards[id]; if (!c.s || c.q !== undefined) continue;
+    const trusted = c.s === 30 && c.d === 5 && c.r === 1, plays = L.mt[id] ? L.mt[id].p : 0;
+    c.q = trusted ? (plays >= 2 ? 2 : 1) : (c.r || 0) >= 3 ? 2 : 1;
+    if (c.q === 1 && c.r === 1 && !c.x && c.u > addDays(t, 3)) once.push(c);
+  }
+  const days = Math.max(14, Math.ceil(once.length / 12));
+  shuffle(once).forEach((c, i) => { c.u = Math.min(c.u, addDays(t, 1 + Math.floor(i * days / once.length))); });
+  L.ver = 2; saveL();
+}
+migrateL();
 // the MapTap key is kept apart so it never ends up in a backup
 const mtKey = { get: () => { try { return localStorage.getItem('orbis.maptap.key') || ''; } catch (e) { return ''; } }, set(v) { v ? localStorage.setItem('orbis.maptap.key', v) : localStorage.removeItem('orbis.maptap.key'); } };
 
@@ -136,7 +158,8 @@ function applyPlaces(list, first, t) {
     } else if (first && !c && m.v >= 95) {
       // long-known place without a date: trust it, and spread the first checks over the coming weeks
       const k = newCard(id, m);
-      k.s = 30; k.d = 5; k.l = t; k.r = 1; k.u = addDays(t, 14 + (i * 37) % 46);
+      const twice = (m.p || 1) >= 2;             // a single high score may have been luck
+      k.s = 30; k.d = 5; k.l = t; k.r = 1; k.q = twice ? 2 : 1; k.u = addDays(t, twice ? 14 + (i * 37) % 46 : 1 + (i * 37) % 28);
     }
   });
   return out;
@@ -243,7 +266,7 @@ function learnStats() {
   let known = 0, learning = 0;
   for (const id in L.cards) {
     const c = L.cards[id]; if (!c.s) continue;
-    if (c.s >= 21) known++; else learning++;
+    if (c.s >= 21 && c.q >= 2) known++; else learning++;
     for (let i = 0; i < 7; i++) if (c.u < addDays(t, i + 1)) { week[i]++; break; }
   }
   return { known, learning, week, missed: Object.keys(L.mt).filter(id => !L.cards[id] && (L.mt[id].z != null ? L.mt[id].z : L.mt[id].v) < 95).length };
@@ -252,6 +275,16 @@ function logAnswer(pts, ms, isNew) {
   const k = dayKey(Date.now()), d = L.log[k] || (L.log[k] = { n: 0, p: 0, ms: 0, w: 0 });
   d.n++; d.p += pts; d.ms += Math.min(ms, 6e4); if (isNew) d.w++;
   L.sec = clamp(L.sec * 0.95 + Math.min(ms, 6e4) / 1000 * 0.05, 5, 30);
+}
+
+// The country a place belongs to. Coastal places can sit just outside the simplified border, so look around them too.
+function countryOf(id, lat, lon) {
+  contOfId(id, lat, lon);
+  const c = cityById.get(id);
+  if (c) return D.countries[c.country];
+  let co = countryAt(lon, lat);
+  for (const r of [0.15, 0.4]) for (let a = 0; a < 8 && !co; a++) co = countryAt(lon + r * Math.cos(a * Math.PI / 4) / Math.max(0.2, Math.cos(lat * RAD)), lat + r * Math.sin(a * Math.PI / 4));
+  return co;
 }
 
 // ============================================================ which country is this point in?

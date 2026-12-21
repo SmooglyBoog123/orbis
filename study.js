@@ -62,19 +62,19 @@ Object.assign(ST, {
     if (!g || isNaN(g[0])) return;
     ST.pin = g;
     if (navigator.vibrate) navigator.vibrate(5);
-    if (L.confirm) ST.bar(); else ST.answer();
+    ST.bar();
     request();
   },
-  answer() {
-    if (ST.shown || !ST.cur) return;
+  answer(guess) {
+    if (ST.shown || !ST.cur || !ST.pin) return;
     const x = ST.q[ST.i], p = ST.cur, at = [p.o, p.a], ms = now() - ST.asked;
-    const km = ST.pin ? kmBetween(ST.pin, at) : null, pts = km == null ? 0 : ptsFor(km), g = km == null ? 1 : gradeKm(km);
-    const co = countryAt(p.o, p.a), hit = ST.pin ? countryAt(ST.pin[0], ST.pin[1]) : null;
+    const km = kmBetween(ST.pin, at), pts = ptsFor(km), g = gradeKm(km);
+    const co = countryOf(x.id, p.a, p.o), hit = countryAt(ST.pin[0], ST.pin[1]) || (km < 40 ? co : null);
     let due = null;
-    // In a quiz about one place you are told roughly where to look, so only misses count there.
-    if (ST.mode === 'today' || g <= 2) {
+    // In a quiz about one place you are told roughly where to look, so only misses and guesses count there.
+    if (ST.mode === 'today' || g <= 2 || guess) {
       const c = newCard(x.id, p);
-      FSRS.rate(c, g, Date.now()); c.k = km == null ? null : Math.round(km);
+      FSRS.rate(c, g, Date.now(), guess); c.k = Math.round(km);
       due = c.u;
     }
     if (ST.mode === 'today' && g === 1) {
@@ -102,12 +102,12 @@ Object.assign(ST, {
   bar() {
     const s = ST.shown;
     $('#tbAsk').classList.toggle('hidden', !!s); $('#tbShow').classList.toggle('hidden', !s);
-    $('#tbConfirm').classList.toggle('off', !ST.pin);
+    for (const b of ['#tbGuess', '#tbSure']) $(b).classList.toggle('off', !ST.pin);
     if (!s) return;
-    $('#tbKm').textContent = s.km == null ? 'Here it is' : fmtKm(s.km) + (s.km > 30 ? ' ' + bearing(s.at, ST.pin) + ' of it' : ' away');
-    const pt = $('#tbPts'); pt.textContent = s.km == null ? '' : s.pts; pt.className = 'tpts ' + scoreClass(s.pts);
+    $('#tbKm').textContent = fmtKm(s.km) + (s.km > 30 ? ' ' + bearing(s.at, ST.pin) + ' of it' : ' away');
+    const pt = $('#tbPts'); pt.textContent = s.pts; pt.className = 'tpts ' + scoreClass(s.pts);
     const parts = [];
-    if (s.km != null) parts.push(s.hit && s.co && s.hit === s.co ? 'Right country' : s.hit ? 'You tapped ' + s.hit.name : 'You tapped the sea');
+    parts.push(s.hit && s.co && s.hit === s.co ? 'Right country' : s.hit ? 'You tapped ' + s.hit.name : 'You tapped the sea');
     if (s.due) parts.push(dueText(s.due));
     $('#tbInfo').textContent = parts.join(' · ');
   },
@@ -204,10 +204,10 @@ Object.assign(ST, {
     b.textContent = n > 99 ? '99+' : n; b.classList.toggle('hidden', !n);
   }
 });
-$('#tbConfirm').addEventListener('click', () => { if (ST.pin) ST.answer(); });
-$('#tbSkip').addEventListener('click', () => { ST.pin = null; ST.answer(); });
+$('#tbSure').addEventListener('click', () => ST.answer(false));
+$('#tbGuess').addEventListener('click', () => ST.answer(true));
 $('#tbNext').addEventListener('click', () => { stopMotion(); ST.next(); });
-document.addEventListener('keydown', e => { if (!ST.on || e.repeat || !(e.key === 'Enter' || e.key === ' ')) return; if (ST.shown) { e.preventDefault(); $('#tbNext').click(); } else if (ST.pin) { e.preventDefault(); ST.answer(); } });
+document.addEventListener('keydown', e => { if (!ST.on || e.repeat || !(e.key === 'Enter' || e.key === ' ')) return; if (ST.shown) { e.preventDefault(); $('#tbNext').click(); } else if (ST.pin) { e.preventDefault(); ST.answer(false); } });
 
 // ============================================================ Today
 function openToday() { $('#today').classList.remove('hidden'); D.placesReady.then(renderToday); autoSync(); SAT.warm(); }
@@ -229,7 +229,6 @@ function renderToday() {
   $('#tdStart').textContent = ST.extra ? 'Keep going' : p.done.n ? 'Continue' : 'Start';
   $('#tdStart').classList.toggle('off', !total);
   for (const b of $('#tdMin').children) b.classList.toggle('on', +b.dataset.v === L.min);
-  for (const b of $('#tdConfirm').children) b.classList.toggle('on', +b.dataset.v === L.confirm);
   const s = learnStats();
   $('#tdKnown').textContent = s.known; $('#tdLearning').textContent = s.learning; $('#tdMissed').textContent = s.missed;
   const wk = $('#tdWeek'), top = Math.max(1, ...s.week); wk.innerHTML = '';
@@ -242,7 +241,6 @@ function renderToday() {
   renderMt();
 }
 for (const b of $('#tdMin').children) b.addEventListener('click', () => { L.min = +b.dataset.v; saveL(); renderToday(); });
-for (const b of $('#tdConfirm').children) b.addEventListener('click', () => { L.confirm = +b.dataset.v; saveL(); renderToday(); });
 
 // ---- MapTap connection
 function renderMt() {
@@ -348,7 +346,7 @@ $('#bkFile').addEventListener('change', async e => {
     const j = JSON.parse(await f.text());
     if (j.app !== 'orbis' || !j.learn || typeof j.learn.cards !== 'object') throw 0;
     for (const k in L) delete L[k];
-    Object.assign(L, { cards: {}, mt: {}, log: {}, min: 20, sec: 14, confirm: 1 }, j.learn); saveL();
+    Object.assign(L, { cards: {}, mt: {}, log: {}, min: 20, sec: 14 }, j.learn); migrateL(); saveL();
     if (j.quiz) { store.s.best = j.quiz.best || {}; store.s.hist = j.quiz.hist || []; store.save(); }
     renderToday(); renderSheet(); toast('Backup restored');
   } catch (x) { toast('That file isn’t an Orbis backup'); }
