@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-visual">
+<meta name="theme-color" content="#e6edf0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Orbis">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+<title>Orbis</title>
+</head>
+<body>
+<canvas id="map"></canvas>
+
+<div id="callout" class="callout glass hidden"><span></span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
+<div id="toast" class="toast hidden"></div>
+
+<button id="back" class="fab glass hidden" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+<button id="searchBtn" class="fab glass" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
+<div id="loadbar" class="loadbar"><i></i></div>
+
+<section id="sheet" class="sheet glass">
+  <div class="grab"><i></i></div>
+  <header id="sheetHead" class="sh-head">
+    <div class="sh-title"><h1 id="title">World</h1><span id="count"></span></div>
+    <div id="sets" class="seg"></div>
+    <div class="actions">
+      <button id="optsBtn" class="iconbtn" aria-label="Quiz options"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+      <button class="mode" data-mode="click"><svg viewBox="0 0 24 24"><path d="M9 4v9l-2.2-2a1.6 1.6 0 0 0-2.3 2.2L9 18c1 1.3 2.2 2 3.8 2H15a4 4 0 0 0 4-4v-4.5a1.5 1.5 0 0 0-3 0V11V9.5a1.5 1.5 0 0 0-3 0V11V8.5a1.5 1.5 0 0 0-3 0V4a1.5 1.5 0 0 0-3 0z" transform="translate(1 -1) scale(.95)"/></svg><b>Click</b><small data-best="click"></small></button>
+      <button class="mode" data-mode="type"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M10.5 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></svg><b>Type</b><small data-best="type"></small></button>
+    </div>
+  </header>
+  <div id="list" class="sh-list"></div>
+</section>
+
+<div id="opts" class="popover glass hidden">
+  <div class="opt"><span>Outlines</span><div class="seg small" data-opt="outlines"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
+  <div class="opt"><span>Tries</span><div class="seg small" data-opt="tries"><button data-v="3">3</button><button data-v="1">1</button></div></div>
+  <div class="opt" id="countOpt"><span>Places</span><div class="seg small" data-opt="count"><button data-v="10">10</button><button data-v="25">25</button><button data-v="50">50</button><button data-v="0">All</button></div></div>
+</div>
+
+<div id="hud" class="hud glass hidden">
+  <button id="quit" class="iconbtn" aria-label="End quiz"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div id="prompt" class="prompt"></div>
+  <div class="meta"><span id="qcount"></span><span id="qtime"></span></div>
+  <div class="prog"><i id="qprog"></i></div>
+</div>
+
+<form id="typebar" class="typebar glass hidden" autocomplete="off">
+  <input id="answer" type="text" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="go">
+  <button type="button" id="skip" class="iconbtn" aria-label="Skip"><svg viewBox="0 0 24 24"><path d="M6 6l6 6-6 6M13 6l6 6-6 6"/></svg></button>
+</form>
+
+<div id="result" class="modal hidden">
+  <div class="card glass">
+    <div id="rScore" class="rscore"></div>
+    <div id="rMeta" class="rmeta"></div>
+    <div id="rMissed" class="rmissed"></div>
+    <div class="rrow"><button id="rDone" class="btn">Done</button><button id="rAgain" class="btn primary">Again</button></div>
+  </div>
+</div>
+
+<div id="searchview" class="overlay hidden">
+  <div class="sv-bar">
+    <div class="sv-field"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg><input id="q" type="search" placeholder="Search" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></div>
+    <button id="svClose" class="textbtn">Cancel</button>
+  </div>
+  <div id="svList" class="sv-list"></div>
+  <button id="helpBtn" class="textbtn sv-help">Help</button>
+</div>
+
+<div id="help" class="overlay hidden">
+  <div class="sv-bar"><h2>Help</h2><button id="helpClose" class="textbtn">Done</button></div>
+  <div class="help-body">
+    <h3>Move</h3>
+    <p>Drag to move. Pinch to zoom. Tap a place to name it, tap it again to step in. The arrow at the top left steps back out.</p>
+    <h3>Quiz</h3>
+    <p><b>Click</b> asks for a place and you tap it. <b>Type</b> marks a place and you type its name; it moves on by itself when the name is right.</p>
+    <p>White means right first time, yellow second, orange third, red missed.</p>
+    <p><b>Outlines off</b> hides the lines between the places being asked (and hides city dots). <b>Tries</b> sets how many guesses each place gets. <b>Places</b> sets how many of the biggest cities are asked.</p>
+    <h3>Data</h3>
+    <p>Borders, regions and the 7,342 places come from Natural Earth (public domain). Scores stay on this phone.</p>
+    <button id="resetBtn" class="btn danger">Reset scores</button>
+  </div>
+</div>
+
+<script src="lib/d3.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

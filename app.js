@@ -1,0 +1,1335 @@
+'use strict';
+/* Orbis — geography quizzes from the globe down to cities.
+   Sections: utils · data · geometry · views · camera + scene · drawing · gestures · hits · explore UI · quiz · boot */
+
+// ============================================================ utils
+const $ = s => document.querySelector(s);
+const RAD = Math.PI / 180, DEG = 180 / Math.PI;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeIO = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+const wrap = d => ((d + 540) % 360) - 180;
+const now = () => performance.now();
+function norm(s) {
+  return (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/&/g, ' and ').replace(/\bsaint\b/g, 'st').replace(/\bsainte\b/g, 'ste').replace(/\bmount\b/g, 'mt')
+    .replace(/^the\s+/, '').replace(/[^a-z0-9]/g, '');
+}
+function lev(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 9;
+  const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let p = d[0]; d[0] = i;
+    for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; }
+  }
+  return d[b.length];
+}
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function fmtTime(ms) { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function inBox(lon, lat, b, m = 0) {
+  if (lat < b[1] - m || lat > b[3] + m) return false;
+  const cx = (b[0] + b[2]) / 2;
+  return Math.abs(wrap(lon - cx)) <= (b[2] - b[0]) / 2 + m;
+}
+function boxCenter(b) { return [wrap((b[0] + b[2]) / 2), (b[1] + b[3]) / 2]; }
+
+// ============================================================ storage
+const store = (() => {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem('orbis.v1')) || {}; } catch (e) { s = {}; }
+  s.best = s.best || {};
+  s.opts = Object.assign({ outlines: 1, tries: 3, count: 25 }, s.opts || {});
+  return { s, save() { try { localStorage.setItem('orbis.v1', JSON.stringify(s)); } catch (e) { } } };
+})();
+
+// ============================================================ data
+const D = { q: 1e4, conts: [], countries: [], byCode: {}, regions: [], cities: [], arcs: [], cls: '', sides: new Map(), intl: [], fineVer: 0, bundles: {}, placesReady: null };
+
+function decodeArc(a, lv) {
+  const n = a.length >> 1, c = new Float64Array(a.length), l = new Uint8Array(n);
+  let x = 0, y = 0, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (let i = 0; i < n; i++) {
+    x += a[2 * i]; y += a[2 * i + 1];
+    const X = x / D.q, Y = y / D.q;
+    c[2 * i] = X; c[2 * i + 1] = Y;
+    if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y;
+    const ch = lv.charCodeAt(i); l[i] = ch < 58 ? ch - 48 : ch - 87;
+  }
+  return { c, l, b: [x0, y0, x1, y1] };
+}
+async function getJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error(u); return r.json(); }
+
+async function loadWorld() {
+  const w = await getJSON('data/world.json');
+  D.q = w.q; D.cls = w.cls;
+  D.arcs = w.arcs.map((a, i) => a === 0 ? null : decodeArc(a, w.lv[i]));
+  for (let i = 0; i < w.sd.length; i += 3) { D.sides.set(w.sd[i], [w.sd[i + 1], w.sd[i + 2]]); D.intl.push(w.sd[i]); }
+  D.countries = w.c.map((c, i) => ({
+    i, kind: 'country', code: c.k, name: c.n, alts: c.a, cont: c.ct, bc: c.bc, quiz: !!c.q, sub: c.s, box: c.b, lp: c.p,
+    area: c.ar, nr: c.nr, rt: c.rt, insets: c.in || null, polys: c.g, regions: [], cities: []
+  }));
+  D.countries.forEach(c => D.byCode[c.code] = c);
+  D.conts = w.cont.map((c, i) => {
+    const members = D.countries.filter(k => k.cont === i);
+    return { i, kind: 'cont', name: c[0], alts: [], box: c[1], lp: boxCenter(c[1]), polys: [].concat(...members.map(m => m.polys)), area: 1e4, members };
+  });
+  D.conts.find(c => c.name === 'Europe').lp = [15, 50];
+  D.conts.find(c => c.name === 'Asia').lp = [90, 45];
+  D.conts.find(c => c.name === 'North America').lp = [-100, 45];
+  D.conts.find(c => c.name === 'Oceania').lp = [134, -25];
+  D.placesReady = getJSON('data/places.json').then(p => {
+    D.regions = p.r.map((r, i) => ({ i, kind: 'region', country: r[0], name: r[1], alts: r[2], lp: [r[3], r[4]], box: r[5], polys: null, cities: [] }));
+    D.regions.forEach(r => D.countries[r.country].regions.push(r));
+    D.regions.forEach(r => { const b = r.box; r.area = Math.abs((b[2] - b[0]) * (b[3] - b[1]) * Math.cos(r.lp[1] * RAD)); });
+    D.cities = p.c.map((c, i) => {
+      const co = D.countries[c[6]];
+      const ct = { i, kind: 'city', name: c[0], lon: c[1], lat: c[2], lp: [c[1], c[2]], pop: c[3], rank: c[4], flags: c[5], country: c[6], region: c[7] >= 0 ? co.regions[c[7]] : null, alts: c[8] };
+      co.cities.push(ct); if (ct.region) ct.region.cities.push(ct);
+      return ct;
+    });
+  });
+}
+function loadBundle(k) {
+  if (k < 0) return Promise.resolve();
+  if (!D.bundles[k]) {
+    D.bundles[k] = Promise.all([getJSON('data/c' + k + '.json'), D.placesReady]).then(([b]) => {
+      b.id.forEach((id, j) => D.arcs[id] = decodeArc(b.arcs[j], b.lv[j]));
+      for (const code in b.r) { const c = D.byCode[code]; b.r[code].forEach((polys, j) => { if (c.regions[j]) c.regions[j].polys = polys; }); }
+      D.fineVer++;
+    }).catch(e => { delete D.bundles[k]; throw e; });
+  }
+  return D.bundles[k];
+}
+function bundleLoaded(k) { return k < 0 || (D.bundles[k] && D.bundles[k].done); }
+
+// ============================================================ geometry
+const FAR = 15;           // detail level used for parts far outside the view
+// The view is a cap on the sphere (centre + angular radius); an arc is "near" if its own cap touches it.
+let CULL = null, CULLKEY = 'n';
+function setCull(c) {
+  if (c && c.r >= Math.PI * 0.95) c = null;
+  CULL = c ? { sl: Math.sin(c.c[1] * RAD), cl: Math.cos(c.c[1] * RAD), lon: c.c[0] * RAD, r: c.r } : null;
+  CULLKEY = c ? c.c[0].toFixed(2) + ',' + c.c[1].toFixed(2) + ',' + c.r.toFixed(3) : 'n';
+}
+function arcCap(a) {
+  const b = a.b, c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+  let r = 0;
+  for (const p of [[b[0], b[1]], [b[0], b[3]], [b[2], b[1]], [b[2], b[3]]]) r = Math.max(r, d3.geoDistance(c, p));
+  a.sl = Math.sin(c[1] * RAD); a.cl = Math.cos(c[1] * RAD); a.lon = c[0] * RAD; a.rad = r;
+}
+function arcVisible(a) {
+  if (!CULL) return true;
+  if (a.rad === undefined) arcCap(a);
+  const cd = CULL.sl * a.sl + CULL.cl * a.cl * Math.cos(a.lon - CULL.lon);
+  return Math.acos(clamp(cd, -1, 1)) - a.rad < CULL.r;
+}
+function pushArc(out, rf, lv) {
+  const a = D.arcs[rf < 0 ? ~rf : rf];
+  if (!a) return;
+  const L = arcVisible(a) ? lv : Math.max(lv, FAR), c = a.c, l = a.l, n = l.length;
+  if (rf >= 0) { for (let j = out.length ? 1 : 0; j < n; j++) if (l[j] >= L) out.push([c[2 * j], c[2 * j + 1]]); }
+  else { for (let j = out.length ? n - 2 : n - 1; j >= 0; j--) if (l[j] >= L) out.push([c[2 * j], c[2 * j + 1]]); }
+}
+function ringOf(refs, lv) {
+  const out = [];
+  for (const rf of refs) pushArc(out, rf, lv);
+  if (out.length < 3) return null;
+  const f = out[0], e = out[out.length - 1];
+  if (f[0] !== e[0] || f[1] !== e[1]) out.push(f);
+  return out.length >= 4 ? out : null;
+}
+function planarArea(r) {
+  let a = 0;
+  for (let i = 0, n = r.length - 1; i < n; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1];
+  return a / 2;
+}
+function geomOf(f, lv) {
+  const key = lv + '|' + D.fineVer + '|' + CULLKEY;
+  if (f._gk === key) return f._g;
+  const coords = [];
+  if (f.polys) for (const p of f.polys) {
+    const ext = ringOf(p[0], lv); if (!ext) continue;
+    // simplifying a tiny ring can flip its direction, which would fill the whole globe
+    const ea = planarArea(ext);
+    if (ea === 0) continue;
+    if (ea > 0) ext.reverse();
+    const rs = [ext];
+    for (let i = 1; i < p.length; i++) { const h = ringOf(p[i], lv); if (h && planarArea(h) > 0) rs.push(h); }
+    coords.push(rs);
+  }
+  f._g = { type: 'MultiPolygon', coordinates: coords }; f._gk = key; f._bounds = null;
+  return f._g;
+}
+function linesOf(ids, lv) {
+  const coords = [];
+  for (const id of ids) {
+    const a = D.arcs[id]; if (!a || !arcVisible(a)) continue;
+    const c = a.c, l = a.l, n = l.length, line = [];
+    for (let j = 0; j < n; j++) if (l[j] >= lv) line.push([c[2 * j], c[2 * j + 1]]);
+    if (line.length >= 2) coords.push(line);
+  }
+  return { type: 'MultiLineString', coordinates: coords };
+}
+function regionArcs(c) {
+  if (c._ra && c._raV === D.fineVer) return c._ra;
+  const s = new Set();
+  for (const r of c.regions) if (r.polys) for (const p of r.polys) for (const ring of p) for (const rf of ring) { const id = rf < 0 ? ~rf : rf; if (D.cls[id] === '2') s.add(id); }
+  c._ra = [...s]; c._raV = D.fineVer;
+  return c._ra;
+}
+function lvFor(k) {
+  const p = DEG / k / 1.25, a = (0.7 * p) * (0.7 * p);
+  return clamp(Math.floor(Math.log(a / 1e-9) / Math.log(4)), 3, 30);
+}
+
+// ============================================================ views
+const SETS = { continents: ['Continents', 'Continent'], countries: ['Countries', 'Country'], capitals: ['Capitals', 'Capital'], regions: ['Regions', 'Region'], cities: ['Cities', 'City'] };
+function V_world() { return { lvl: 0, key: 'w', title: 'World' }; }
+function V_cont(i) { const c = D.conts[i]; return { lvl: 1, key: 'k' + i, cont: c, title: c.name, box: c.box }; }
+function V_country(c) { return { lvl: 2, key: 'c' + c.code, country: c, title: c.name, box: c.box, insets: c.insets }; }
+function V_region(r) { return { lvl: 3, key: 'r' + r.i, region: r, country: D.countries[r.country], title: r.name, box: r.box }; }
+function viewFromKey(k) {
+  if (!k || k === 'w') return V_world();
+  if (k[0] === 'k') return D.conts[+k.slice(1)] ? V_cont(+k.slice(1)) : V_world();
+  if (k[0] === 'c') return D.byCode[k.slice(1)] ? V_country(D.byCode[k.slice(1)]) : V_world();
+  if (k[0] === 'r') return D.regions[+k.slice(1)] ? V_region(D.regions[+k.slice(1)]) : V_world();
+  return V_world();
+}
+function parentOf(v) {
+  if (v.lvl === 3) return V_country(v.country);
+  if (v.lvl === 2) return v.country.cont >= 0 ? V_cont(v.country.cont) : V_world();
+  return V_world();
+}
+function setsOf(v) {
+  if (v.lvl === 0) return ['continents', 'countries'];
+  if (v.lvl === 1) return ['countries', 'capitals'];
+  if (v.lvl === 2) return v.country.regions.length >= 2 ? ['regions', 'cities'] : ['cities'];
+  return ['cities'];
+}
+const isDotSet = s => s === 'capitals' || s === 'cities';
+// "States", "Provinces", "Counties"… for the country being shown
+function setLabel(s, single) {
+  if (s === 'regions' && S.view && S.view.country && S.view.country.rt) {
+    const n = S.view.country.rt;
+    return single ? n : (/[^aeiou]y$/i.test(n) ? n.slice(0, -1) + 'ies' : n + 's');
+  }
+  return SETS[s][single ? 1 : 0];
+}
+function insetBoxes(v) { return v.lvl === 2 && v.insets ? v.insets : []; }
+function inViewLp(v, lp, m) {
+  if (inBox(lp[0], lp[1], v.box, m)) return true;
+  return insetBoxes(v).some(b => inBox(lp[0], lp[1], b, 0.2));
+}
+function countFor(set) { const c = store.s.opts.count; return set === 'cities' && c > 0 ? c : Infinity; }
+function itemsOf(v, set) {
+  if (set === 'continents') return D.conts.slice();
+  if (set === 'countries') return D.countries.filter(c => c.quiz && (v.lvl === 0 || c.cont === v.cont.i)).sort((a, b) => a.name.localeCompare(b.name));
+  if (set === 'capitals') return D.cities.filter(ct => (ct.flags & 1) && D.countries[ct.country].quiz && D.countries[ct.country].cont === v.cont.i).sort((a, b) => a.name.localeCompare(b.name));
+  if (set === 'regions') return v.country.regions.filter(r => inViewLp(v, r.lp, 0.5)).sort((a, b) => a.name.localeCompare(b.name));
+  if (set === 'cities') {
+    const src = v.lvl === 3 ? v.region.cities : v.country.cities;
+    const m = v.lvl === 3 ? Math.max(0.3, (v.box[3] - v.box[1]) * 0.15) : 0.5;
+    return src.filter(c => inViewLp(v, c.lp, m)).slice(0, countFor(set));
+  }
+  return [];
+}
+function canEnter(f) {
+  if (!f) return false;
+  if (f.kind === 'cont' || f.kind === 'country') return true;
+  if (f.kind === 'region') return f.cities.length > 0;
+  return false;
+}
+function viewOf(f) {
+  if (f.kind === 'cont') return V_cont(f.i);
+  if (f.kind === 'country') return V_country(f);
+  if (f.kind === 'region') return V_region(f);
+  return null;
+}
+
+// ============================================================ app state
+const S = {
+  W: 0, H: 0, dpr: 1, top: 64, bottom: 200,
+  view: null, set: null, items: [], itemSet: new Set(),
+  cam: { lon: 10, lat: 25, k: 200, x: 0, y: 0 }, globe: true,
+  T: { s: 1, tx: 0, ty: 0 }, scene: null, live: false, anim: null, inertia: null,
+  sel: null, selAt: null, callout: null, pulse: 0, busy: 0
+};
+const COL = {
+  space: '#e6edf0', sea: '#a9d3e5', seaEdge: 'rgba(60,110,130,.25)', grat: 'rgba(255,255,255,.35)',
+  ctx: '#a3c1a9', near: '#7eac89', child: '#4b9862', focus: '#4b9862', sel: '#f3cf57',
+  line: 'rgba(255,255,255,.95)', line2: 'rgba(255,255,255,.75)', dot: '#ffffff', dotRing: '#1d3b28',
+  q: ['#fbfaf4', '#f3cf57', '#ef9a48', '#e0574c'], qd: ['#2fbf63', '#f3cf57', '#ef9a48', '#e0574c'], wrong: '#e0574c'
+};
+
+const canvas = $('#map');
+const ctx = canvas.getContext('2d');
+const P = d3.geoOrthographic().clipAngle(90).precision(0.6);
+
+const GRAT = d3.geoGraticule10();
+function projFor(cam) { return d3.geoOrthographic().clipAngle(90).precision(S.globe ? 1.2 : 0.6).rotate([-cam.lon, -cam.lat]).scale(cam.k).translate([cam.x, cam.y]); }
+
+function resize() {
+  const vv = window.visualViewport;
+  S.dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const W = window.innerWidth, H = window.innerHeight;
+  const changed = W !== S.W || H !== S.H;
+  S.W = W; S.H = H;
+  canvas.width = Math.round(W * S.dpr); canvas.height = Math.round(H * S.dpr);
+  const kb = vv ? Math.max(0, H - vv.height - vv.offsetTop) : 0;
+  document.documentElement.style.setProperty('--kb', kb + 'px');
+  document.body.classList.toggle('kb', kb > 80);
+  S.kb = kb > 80 ? kb : 0;
+  layoutSheet();
+  if (changed && S.view) { refit(); }
+  request();
+}
+function availRect() {
+  const top = S.top, bottom = Q.on ? (Q.mode === 'type' ? S.kb + 76 + safeBottom() : 16 + safeBottom()) : S.bottom;
+  return { x: 0, y: top, w: S.W, h: Math.max(120, S.H - top - bottom) };
+}
+function safeBottom() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sbpx')) || 0; }
+
+// ============================================================ camera + scene
+function globeCam(lon, lat) {
+  const r = availRect();
+  return { lon, lat, k: Math.min(r.w, r.h) * 0.45, x: r.w / 2, y: r.y + r.h / 2 };
+}
+function fitCam(box, pad = 0.94) {
+  const c = boxCenter(box), r = availRect();
+  const p = d3.geoOrthographic().clipAngle(90).rotate([-c[0], -c[1]]).scale(1).translate([0, 0]);
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    for (const pt of [[lerp(box[0], box[2], t), box[1]], [lerp(box[0], box[2], t), box[3]], [box[0], lerp(box[1], box[3], t)], [box[2], lerp(box[1], box[3], t)]]) {
+      const q = p(pt); if (!q) continue;
+      x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]);
+    }
+  }
+  const w = Math.max(x1 - x0, 1e-6), h = Math.max(y1 - y0, 1e-6);
+  const k = Math.min((r.w - 24) / w, (r.h - 16) / h) * pad;
+  return { lon: c[0], lat: c[1], k, x: r.w / 2 - k * (x0 + x1) / 2, y: r.y + r.h / 2 - k * (y0 + y1) / 2, hpx: k * h };
+}
+function camForView(v) {
+  if (v.lvl === 0) return globeCam(S.cam.lon, clamp(S.cam.lat, -40, 50));
+  const c = fitCam(v.box);
+  // leave the room under the mainland for the far-part boxes
+  if (insetBoxes(v).length) { const r = availRect(), free = r.h - c.hpx; if (free > 140) c.y -= free * 0.32; }
+  return c;
+}
+
+// Which features are drawn and how, for the current view, set and quiz.
+function layers(v) {
+  const L = { ctx: [], near: [], fills: [], lines: [], dots: [] };
+  const items = S.itemSet, outlines = !Q.on || Q.outlines;
+  const dots = isDotSet(S.set);
+  if (v.lvl === 0) {
+    if (S.set === 'continents') {
+      for (const c of D.countries) if (c.cont < 0) L.ctx.push(c);
+      for (const k of D.conts) L.fills.push({ f: k, role: 'child' });
+      if (outlines) L.lines.push({ ids: D.intl.filter(id => { const s = D.sides.get(id); return D.countries[s[0]].cont !== D.countries[s[1]].cont && D.countries[s[0]].cont >= 0 && D.countries[s[1]].cont >= 0; }), w: 1, c: COL.line });
+    } else {
+      for (const c of D.countries) if (items.has(c)) L.fills.push({ f: c, role: 'child' }); else L.ctx.push(c);
+      L.lines.push({ ids: outlines ? D.intl : D.intl.filter(id => { const s = D.sides.get(id); return !(items.has(D.countries[s[0]]) && items.has(D.countries[s[1]])); }), w: .7, c: COL.line });
+    }
+  } else if (v.lvl === 1) {
+    const ci = v.cont.i;
+    for (const c of D.countries) {
+      if (!dots && items.has(c)) L.fills.push({ f: c, role: 'child' });
+      else if (dots && c.cont === ci && c.quiz) L.fills.push({ f: c, role: 'focus' });
+      else L.ctx.push(c);
+    }
+    L.lines.push({ ids: (outlines || dots) ? D.intl : D.intl.filter(id => { const s = D.sides.get(id); return !(items.has(D.countries[s[0]]) && items.has(D.countries[s[1]])); }), w: 1, c: COL.line });
+    if (dots) L.dots = S.items;
+  } else {
+    const c = v.country, regionsOk = c.regions.length >= 2 && c.regions.every(r => r.polys);
+    for (const o of D.countries) if (o !== c) L.ctx.push(o);
+    if (v.lvl === 2) {
+      if (S.set === 'regions' && regionsOk) {
+        for (const r of c.regions) if (items.has(r)) L.fills.push({ f: r, role: 'child' }); else L.near.push(r);
+      } else L.fills.push({ f: c, role: 'focus' });
+      if (regionsOk && (outlines || dots)) L.lines.push({ ids: regionArcs(c), w: dots ? .6 : .9, c: dots ? COL.line2 : COL.line });
+    } else {
+      if (regionsOk) { for (const r of c.regions) if (r === v.region) L.fills.push({ f: r, role: 'focus' }); else L.near.push(r); }
+      else L.fills.push({ f: c, role: 'focus' });
+      if (regionsOk) L.lines.push({ ids: regionArcs(c), w: .9, c: COL.line });
+    }
+    L.lines.push({ ids: D.intl, w: 1.2, c: COL.line });
+    if (dots) L.dots = S.items;
+  }
+  return L;
+}
+
+function cullFor(proj) {
+  // the part of the sphere the screen can show (with room to pan) as a cap around the screen centre
+  const W = S.W, H = S.H, m = 0.6;
+  const c = proj.invert([W / 2, H / 2]);
+  if (!c || isNaN(c[0])) return null;
+  let r = 0;
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    for (const [x, y] of [[lerp(-m * W, W * (1 + m), t), -m * H], [lerp(-m * W, W * (1 + m), t), H * (1 + m)], [-m * W, lerp(-m * H, H * (1 + m), t)], [W * (1 + m), lerp(-m * H, H * (1 + m), t)]]) {
+      const g = proj.invert([x, y]);
+      if (!g || isNaN(g[0])) return null;
+      r = Math.max(r, d3.geoDistance(g, c));
+    }
+  }
+  return { c, r: Math.min(Math.PI, r * 1.05) };
+}
+function boxCull(b) { const c = boxCenter(b); return { c, r: d3.geoDistance(c, [b[0], b[1]]) * 1.2 + 0.03 }; }
+
+function buildPart(proj, L, lv, cull, rect) {
+  setCull(cull);
+  const path = d3.geoPath(proj);
+  const part = { proj, lv, rect, fills: [], lines: [], dots: [], ctx: null, near: null, center: [-proj.rotate()[0], -proj.rotate()[1]] };
+  const multi = (list) => { const p = new Path2D(); path.context(p); for (const f of list) path(geomOf(f, lv)); return p; };
+  part.ctx = multi(L.ctx);
+  part.near = multi(L.near);
+  for (const fl of L.fills) {
+    const g = geomOf(fl.f, lv), p = new Path2D(); path.context(p); path(g);
+    part.fills.push({ f: fl.f, role: fl.role, path: p, g });
+  }
+  for (const ln of L.lines) { const p = new Path2D(); path.context(p); path(linesOf(ln.ids, lv)); part.lines.push({ path: p, w: ln.w, c: ln.c }); }
+  for (const c of L.dots) {
+    if (d3.geoDistance(c.lp, part.center) > 1.5) continue;
+    const xy = proj(c.lp);
+    part.dots.push({ f: c, x: xy[0], y: xy[1] });
+  }
+  return part;
+}
+
+function buildScene(cam, lvOverride) {
+  const v = S.view, proj = projFor(cam);
+  const lv = lvOverride != null ? lvOverride : lvFor(cam.k);
+  const L = layers(v);
+  const center = [cam.lon, cam.lat];
+  const sc = { cam: { ...cam }, proj, globe: v.lvl === 0, parts: [] };
+  if (sc.globe || S.live) {
+    sc.parts.push(buildPart(proj, L, lv, sc.globe ? null : cullFor(proj)));
+  } else {
+    const ins = insetBoxes(v);
+    if (ins.length) {
+      // far parts (Alaska, Hawaii, Canaries…) get their own small framed maps in the lower left
+      const inItem = f => ins.findIndex(b => inBox(f.lp[0], f.lp[1], b, 0.2));
+      const mainL = { ...L, fills: [], dots: [], near: L.near.slice() };
+      const insL = ins.map(() => ({ ctx: L.ctx, near: [], fills: [], lines: L.lines, dots: [] }));
+      for (const fl of L.fills) { const k = fl.f.kind === 'region' ? inItem(fl.f) : -1; if (k >= 0) { insL[k].fills.push(fl); mainL.near.push(fl.f); } else mainL.fills.push(fl); }
+      for (const n of L.near) { const k = inItem(n); if (k >= 0) insL[k].near.push(n); }
+      for (const d of L.dots) { const k = inItem(d); if (k >= 0) insL[k].dots.push(d); else mainL.dots.push(d); }
+      sc.parts.push(buildPart(proj, mainL, lv, cullFor(proj)));
+      const bb = projBounds(proj, v.box), ar = availRect();
+      // on a tall screen there is room under the mainland: put the boxes there, bigger
+      const spare = (ar.y + ar.h) - bb[3] - 14;
+      const below = spare > 70;
+      const bw = bb[2] - bb[0], bh = bb[3] - bb[1];
+      let x = bb[0] + 4;
+      const rects = [];
+      ins.forEach((b, k) => {
+        const c = boxCenter(b);
+        const p1 = d3.geoOrthographic().clipAngle(90).rotate([-c[0], -c[1]]).scale(1).translate([0, 0]);
+        const ib = projBounds(p1, b);
+        const share = ins.length === 1 ? 0.4 : (k === 0 ? 0.52 : 0.4 / (ins.length - 1));
+        const maxW = bw * (below ? share : share * 0.6), maxH = below ? Math.min(spare - 6, bh * 0.75) : bh * 0.3;
+        const ks = Math.min(maxW / (ib[2] - ib[0]), maxH / (ib[3] - ib[1]));
+        const w = (ib[2] - ib[0]) * ks + 8, h = (ib[3] - ib[1]) * ks + 8;
+        const rect = below ? [x, bb[3] + 10, x + w, bb[3] + 10 + h] : [x, bb[3] - h, x + w, bb[3]];
+        rects.push(rect);
+        const pi = d3.geoOrthographic().clipAngle(90).precision(0.6).rotate([-c[0], -c[1]]).scale(ks)
+          .translate([rect[0] + 4 - ks * ib[0], rect[1] + 4 - ks * ib[1]]).clipExtent([[rect[0], rect[1]], [rect[2], rect[3]]]);
+        sc.parts.push(buildPart(pi, insL[k], lvFor(ks), boxCull(b), rect));
+        x += w + 8;
+      });
+      sc.bounds = projBounds(proj, v.box);
+      for (const r of rects) { sc.bounds[0] = Math.min(sc.bounds[0], r[0]); sc.bounds[1] = Math.min(sc.bounds[1], r[1]); sc.bounds[2] = Math.max(sc.bounds[2], r[2]); sc.bounds[3] = Math.max(sc.bounds[3], r[3]); }
+    } else { sc.parts.push(buildPart(proj, L, lv, cullFor(proj))); sc.bounds = projBounds(proj, v.box); }
+  }
+  setCull(null);
+  return sc;
+}
+function projBounds(proj, box) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    for (const pt of [[lerp(box[0], box[2], t), box[1]], [lerp(box[0], box[2], t), box[3]], [box[0], lerp(box[1], box[3], t)], [box[2], lerp(box[1], box[3], t)]]) {
+      const q = proj(pt); x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]);
+    }
+  }
+  return [x0, y0, x1, y1];
+}
+
+// Rebuild the map at the current zoom so detail matches (after a gesture ends).
+function commit() {
+  if (S.globe || S.live || !S.scene) return;
+  const T = S.T, cam = S.scene.cam;
+  if (Math.abs(T.s - 1) < 0.02 && Math.abs(T.tx) < 2 && Math.abs(T.ty) < 2 && S.scene.fineVer === D.fineVer) return;
+  const nc = { lon: cam.lon, lat: cam.lat, k: cam.k * T.s, x: cam.x * T.s + T.tx, y: cam.y * T.s + T.ty };
+  S.cam = nc; S.T = { s: 1, tx: 0, ty: 0 };
+  S.scene = buildScene(nc); S.scene.fineVer = D.fineVer; S.scene.base = S.base;
+  request();
+}
+let commitTimer = 0;
+function scheduleCommit(ms = 140) { clearTimeout(commitTimer); commitTimer = setTimeout(() => { if (!ptrs.size && !S.inertia && !S.anim) commit(); }, ms); }
+
+function rebuild() {
+  if (!S.view) return;
+  if (S.globe) { S.scene = null; request(); return; }
+  S.scene = buildScene(S.cam); S.scene.fineVer = D.fineVer; S.T = { s: 1, tx: 0, ty: 0 };
+  request();
+}
+
+// ============================================================ drawing
+let rafId = 0;
+function request() { if (!rafId) rafId = requestAnimationFrame(frame); }
+function frame(t) {
+  rafId = 0;
+  let more = false;
+  if (S.anim) { more = stepAnim(t) || more; }
+  if (S.inertia) { more = stepInertia(t) || more; }
+  if (S.globe || S.live) S.scene = buildScene(S.cam, S.live ? Math.max(lvFor(S.cam.k), 7) : null);
+  draw(t);
+  placeCallout();
+  if (Q.on && (Q.mode === 'type' || Q.blink)) more = true;
+  if (S.flashUntil && t < S.flashUntil) more = true;
+  if (more) request();
+}
+
+function fillColor(f, role, t) {
+  if (Q.on) {
+    const st = Q.state.get(f);
+    if (st !== undefined) {
+      if (st === 3 && Q.blink && Q.blink.f === f && t < Q.blink.until) return (Math.floor((Q.blink.until - t) / 170) % 2) ? COL.q[3] : COL.child;
+      return COL.q[st];
+    }
+    if (S.flash && S.flash.f === f && t < S.flashUntil) return COL.wrong;
+    if (Q.mode === 'type' && Q.cur === f) { const a = 0.5 + 0.5 * Math.sin(t / 220); return mix('#f3cf57', '#fff3c4', a * 0.6); }
+    return COL[role];
+  }
+  if (S.sel === f) return COL.sel;
+  return COL[role];
+}
+function mix(a, b, t) {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const r = Math.round(lerp(pa >> 16, pb >> 16, t)), g = Math.round(lerp((pa >> 8) & 255, (pb >> 8) & 255, t)), bl = Math.round(lerp(pa & 255, pb & 255, t));
+  return `rgb(${r},${g},${bl})`;
+}
+
+function draw(t) {
+  const c = ctx, dpr = S.dpr, sc = S.scene;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.fillStyle = COL.space;
+  c.fillRect(0, 0, S.W, S.H);
+  if (!sc) return;
+  const T = S.T;
+  // once zoomed in past globe size, the edge of the world reads as more sea
+  const kg = Math.min(availRect().w, availRect().h) * 0.45, ke = sc.cam.k * T.s;
+  const seaA = clamp((ke - kg * 1.3) / (kg * 0.6), 0, 1);
+  if (seaA > 0) { c.globalAlpha = seaA; c.fillStyle = COL.sea; c.fillRect(0, 0, S.W, S.H); c.globalAlpha = 1; }
+  const sphere = new Path2D(); d3.geoPath(sc.proj).context(sphere)({ type: 'Sphere' });
+  c.setTransform(dpr * T.s, 0, 0, dpr * T.s, dpr * T.tx, dpr * T.ty);
+  c.fillStyle = COL.sea; c.fill(sphere);
+  if (sc.globe) {
+    const g = new Path2D(); d3.geoPath(sc.proj).context(g)(GRAT);
+    c.strokeStyle = COL.grat; c.lineWidth = 0.6 / T.s; c.stroke(g);
+  }
+  sc.parts.forEach((part, i) => {
+    c.save();
+    if (part.rect) {
+      const r = part.rect;
+      c.beginPath(); roundRect(c, r[0], r[1], r[2] - r[0], r[3] - r[1], 6);
+      c.fillStyle = COL.sea; c.fill(); c.clip();
+    }
+    drawPart(part, t, T);
+    c.restore();
+    if (part.rect) {
+      const r = part.rect;
+      c.beginPath(); roundRect(c, r[0], r[1], r[2] - r[0], r[3] - r[1], 6);
+      c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineWidth = 1.5 / T.s; c.stroke();
+    }
+  });
+  if (sc.globe) { c.strokeStyle = COL.seaEdge; c.lineWidth = 1; c.stroke(sphere); }
+  // screen-space marks: small-place rings, dots, quiz marks
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (const part of sc.parts) drawMarks(part, t, T);
+  if (S.missMark && t < S.missMark.until) {
+    const a = (S.missMark.until - t) / 700;
+    c.beginPath(); c.arc(S.missMark.x, S.missMark.y, 14 + (1 - a) * 10, 0, 7);
+    c.strokeStyle = `rgba(224,87,76,${a})`; c.lineWidth = 3; c.stroke();
+  }
+}
+function roundRect(c, x, y, w, h, r) { c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+
+function drawPart(part, t, T) {
+  const c = ctx;
+  c.fillStyle = COL.ctx; c.fill(part.ctx);
+  c.fillStyle = COL.near; c.fill(part.near);
+  for (const fl of part.fills) { c.fillStyle = fillColor(fl.f, fl.role, t); c.fill(fl.path); }
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  for (const ln of part.lines) { c.strokeStyle = ln.c; c.lineWidth = ln.w / T.s; c.stroke(ln.path); }
+  // ring around the picked place
+  const hi = S.sel && !Q.on ? part.fills.find(f => f.f === S.sel) : null;
+  if (hi) { c.strokeStyle = '#fff'; c.lineWidth = 2.2 / T.s; c.stroke(hi.path); }
+  if (Q.on && Q.mode === 'type' && Q.cur && !isDotSet(S.set)) {
+    const fl = part.fills.find(f => f.f === Q.cur);
+    if (fl) { c.strokeStyle = '#fff'; c.lineWidth = 2.4 / T.s; c.stroke(fl.path); }
+  }
+}
+
+// Places too small to see get a ring; cities get dots.
+function drawMarks(part, t, T) {
+  const c = ctx, k = part.proj.scale() * T.s * RAD;
+  const toScreen = (x, y) => [x * T.s + T.tx, y * T.s + T.ty];
+  const inRect = (x, y) => !part.rect || (x >= part.rect[0] && x <= part.rect[2] && y >= part.rect[1] && y <= part.rect[3]);
+  part.marks = [];
+  for (const fl of part.fills) {
+    if (fl.role !== 'child') continue;
+    const size = Math.sqrt(fl.f.area) * k;
+    if (size > 5.5) continue;
+    if (d3.geoDistance(fl.f.lp, part.center) > 1.5) continue;
+    const p = part.proj(fl.f.lp);
+    if (!inRect(p[0], p[1])) continue;
+    const [x, y] = toScreen(p[0], p[1]);
+    if (x < -20 || y < -20 || x > S.W + 20 || y > S.H + 20) continue;
+    part.marks.push({ f: fl.f, x, y });
+    const outlines = !Q.on || Q.outlines || Q.state.has(fl.f);
+    if (!outlines && Q.cur !== fl.f) continue;
+    c.beginPath(); c.arc(x, y, 6.5, 0, 7);
+    c.fillStyle = fillColor(fl.f, 'child', t); c.globalAlpha = 0.85; c.fill(); c.globalAlpha = 1;
+    c.lineWidth = 1.6; c.strokeStyle = '#fff'; c.stroke();
+  }
+  const hideDots = Q.on && !Q.outlines;
+  for (const d of part.dots) {
+    if (!inRect(d.x, d.y)) continue;
+    const [x, y] = toScreen(d.x, d.y);
+    if (x < -10 || y < -10 || x > S.W + 10 || y > S.H + 10) continue;
+    const f = d.f, st = Q.on ? Q.state.get(f) : undefined;
+    const isCur = Q.on && Q.mode === 'type' && Q.cur === f;
+    if (hideDots && st === undefined && !isCur) continue;
+    const cap = f.flags & 1, r = cap ? 5.5 : 4.5;
+    if (isCur) {
+      const a = 0.5 + 0.5 * Math.sin(t / 220);
+      c.beginPath(); c.arc(x, y, 11 + a * 5, 0, 7); c.fillStyle = `rgba(243,207,87,${0.35 + a * 0.25})`; c.fill();
+    }
+    c.beginPath(); c.arc(x, y, r, 0, 7);
+    let fill = COL.dot;
+    if (st !== undefined) fill = (st === 3 && Q.blink && Q.blink.f === f && t < Q.blink.until && Math.floor((Q.blink.until - t) / 170) % 2) ? '#fff' : COL.qd[st];
+    else if (S.flash && S.flash.f === f && t < S.flashUntil) fill = COL.wrong;
+    else if (isCur) fill = '#f3cf57';
+    else if (!Q.on && S.sel === f) fill = COL.sel;
+    c.fillStyle = fill; c.fill();
+    c.lineWidth = cap ? 2.2 : 1.6; c.strokeStyle = COL.dotRing; c.stroke();
+    if (cap) { c.beginPath(); c.arc(x, y, 1.6, 0, 7); c.fillStyle = COL.dotRing; c.fill(); }
+  }
+}
+
+// ============================================================ animation
+function animateCam(to, ms, done) {
+  const from = { ...S.cam }, interp = d3.geoInterpolate([from.lon, from.lat], [to.lon, to.lat]);
+  const dist = d3.geoDistance([from.lon, from.lat], [to.lon, to.lat]);
+  ms = ms || clamp(450 + dist * 380 + Math.abs(Math.log(to.k / from.k)) * 120, 500, 1100);
+  S.live = !(S.view.lvl === 0 && to === S.camTargetGlobe);
+  S.anim = {
+    t0: now(), ms, step(e) {
+      const ll = interp(e);
+      // zoom out a little in the middle of long flights so the path reads
+      const bump = Math.sin(Math.PI * e) * Math.min(0.5, dist * 0.35);
+      const k = Math.exp(lerp(Math.log(from.k), Math.log(to.k), e) - bump);
+      S.cam = { lon: ll[0], lat: ll[1], k, x: lerp(from.x, to.x, e), y: lerp(from.y, to.y, e) };
+    }, done
+  };
+  request();
+}
+function animateT(to, ms, done) {
+  const from = { ...S.T };
+  S.anim = {
+    t0: now(), ms, step(e) {
+      const s = Math.exp(lerp(Math.log(from.s), Math.log(to.s), e));
+      // keep the screen point under the zoom moving in a straight line
+      const f = (from.s === to.s) ? e : (s - from.s) / (to.s - from.s);
+      S.T = { s, tx: lerp(from.tx, to.tx, f), ty: lerp(from.ty, to.ty, f) };
+    }, done
+  };
+  request();
+}
+function stepAnim(t) {
+  const a = S.anim, e = clamp((t - a.t0) / a.ms, 0, 1);
+  a.step(easeIO(e));
+  if (e >= 1) { S.anim = null; if (a.done) a.done(); return false; }
+  return true;
+}
+function stopMotion() { if (S.anim && !S.anim.locked) { const a = S.anim; S.anim = null; if (a.done) a.done(true); } S.inertia = null; }
+
+// ============================================================ navigation
+async function go(v, opts = {}) {
+  const prev = S.view;
+  hideCallout(); S.sel = null;
+  closeOpts();
+  const needBundle = v.lvl >= 2 ? v.country.bc : (v.lvl === 1 ? v.cont.i : -1);
+  if (v.lvl >= 1) await D.placesReady;
+  if (v.lvl >= 2 && needBundle >= 0) {
+    busy(1);
+    try { await loadBundle(needBundle); } catch (e) { busy(-1); toast('Offline — map detail not loaded'); }
+    busy(-1);
+  }
+  S.view = v;
+  const sets = setsOf(v);
+  S.set = opts.set && sets.includes(opts.set) ? opts.set : (sets.includes(S.set) ? S.set : sets[0]);
+  if (prev && prev.lvl < v.lvl && v.lvl === 2 && sets.includes('regions')) S.set = 'regions';
+  if (v.lvl === 1 && prev && prev.lvl === 0) S.set = 'countries';
+  refreshItems();
+  store.s.last = v.key; store.save();
+  renderSheet();
+  if (v.lvl === 1) loadBundle(v.cont.i).then(() => { if (S.view === v && !S.anim) rebuild(); }).catch(() => { });
+  const to = camForView(v);
+  S.kFit = to.k;
+  const toGlobe = v.lvl === 0;
+  if (opts.instant || !prev) {
+    S.globe = toGlobe; S.cam = to; S.live = false; S.T = { s: 1, tx: 0, ty: 0 };
+    rebuild(); if (opts.after) opts.after();
+    return;
+  }
+  stopMotion();
+  if (!S.globe) {
+    // fold the current pan/zoom into the camera first
+    const T = S.T, c = S.scene ? S.scene.cam : S.cam;
+    S.cam = { lon: c.lon, lat: c.lat, k: c.k * T.s, x: c.x * T.s + T.tx, y: c.y * T.s + T.ty };
+    // keep the visual centre when the camera rotates to the new view
+    const proj = projFor(S.cam), r = availRect();
+    const g = proj.invert([r.w / 2, r.y + r.h / 2]);
+    if (g && !isNaN(g[0])) { const pc = projFor({ ...S.cam, lon: g[0], lat: g[1] }); const p = pc(g); S.cam = { lon: g[0], lat: g[1], k: S.cam.k, x: S.cam.x + (r.w / 2 - p[0]), y: S.cam.y + (r.y + r.h / 2 - p[1]) }; }
+    S.T = { s: 1, tx: 0, ty: 0 };
+  }
+  S.globe = false; S.live = true;
+  animateCam(to, null, () => {
+    S.live = false; S.globe = toGlobe; S.cam = to;
+    rebuild();
+    if (opts.after) opts.after();
+  });
+}
+function goUp() { if (Q.on || !S.view || S.view.lvl === 0) return; go(parentOf(S.view)); }
+function refit() { if (!S.view || Q.on) return; stopMotion(); S.cam = camForView(S.view); S.kFit = S.cam.k; S.globe = S.view.lvl === 0; S.live = false; rebuild(); }
+function refreshItems() { S.items = itemsOf(S.view, S.set); S.itemSet = new Set(S.items); }
+function busy(d) { S.busy += d; $('#loadbar').classList.toggle('on', S.busy > 0); }
+let toastT = 0;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 2200); }
+
+// ============================================================ gestures
+const ptrs = new Map();
+let G = null;          // current gesture
+function pt(e) { return { x: e.clientX, y: e.clientY }; }
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, pt(e));
+  clearTimeout(commitTimer);
+  if (S.anim && S.anim.locked) return;
+  if (S.anim || S.inertia) { const wasInertia = !!S.inertia; stopMotion(); if (wasInertia) G = { quiet: true }; }
+  if (sheetState !== 'peek' && !Q.on) setSheet('peek');
+  closeOpts();
+  if (ptrs.size === 1) {
+    const p = pt(e);
+    G = { x0: p.x, y0: p.y, t0: now(), last: p, moved: false, quiet: G && G.quiet, samples: [{ t: now(), x: p.x, y: p.y }] };
+  } else if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()];
+    G = G || {};
+    G.moved = true; G.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId) || !G) return;
+  ptrs.set(e.pointerId, pt(e));
+  if (S.anim && S.anim.locked) return;
+  if (ptrs.size >= 2 && G.pinch) {
+    const [a, b] = [...ptrs.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+    zoomBy(d / G.pinch.d, cx, cy);
+    panBy(cx - G.pinch.cx, cy - G.pinch.cy);
+    G.pinch = { d, cx, cy };
+    G.samples = [];
+    return;
+  }
+  if (ptrs.size !== 1 || G.pinch) return;
+  const p = pt(e);
+  if (!G.moved && Math.hypot(p.x - G.x0, p.y - G.y0) > 7) { G.moved = true; G.last = p; hideCalloutSoft(); }
+  if (G.moved) {
+    panBy(p.x - G.last.x, p.y - G.last.y);
+    G.last = p;
+    G.samples.push({ t: now(), x: p.x, y: p.y });
+    while (G.samples.length > 2 && now() - G.samples[0].t > 100) G.samples.shift();
+  }
+});
+function endPtr(e) {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if (!G) return;
+  if (ptrs.size === 1) {
+    // pinch → one finger: carry on panning from the remaining finger
+    const p = [...ptrs.values()][0];
+    G.pinch = null; G.last = p; G.samples = [{ t: now(), x: p.x, y: p.y }];
+    return;
+  }
+  if (ptrs.size > 0) return;
+  const g = G; G = null;
+  if (!g.moved && !g.quiet && now() - g.t0 < 600 && e.type !== 'pointercancel') { onTap(g.x0, g.y0); settle(); return; }
+  const s = g.samples || [];
+  if (s.length >= 2) {
+    const a = s[0], b = s[s.length - 1], dt = Math.max(16, b.t - a.t);
+    const vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt;
+    if (Math.hypot(vx, vy) > 0.15 && now() - b.t < 80) { S.inertia = { vx, vy, t: now() }; request(); return; }
+  }
+  settle();
+}
+canvas.addEventListener('pointerup', endPtr);
+canvas.addEventListener('pointercancel', endPtr);
+canvas.addEventListener('wheel', e => { e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.002), e.clientX, e.clientY); clearTimeout(wheelT); wheelT = setTimeout(settle, 160); }, { passive: false });
+let wheelT = 0;
+
+function limitsMap() {
+  const sc = S.scene; if (!sc || !sc.bounds) return null;
+  const k = sc.cam.k, kMax = DEG / 0.0005, r = availRect();
+  return { sMin: 0.75 * (S.kFit || k) / k, sMax: kMax / k, bb: sc.bounds, cx: r.w / 2, cy: r.y + r.h / 2 };
+}
+function panBy(dx, dy) {
+  if (S.globe) {
+    const k = S.cam.k;
+    S.cam.lon = wrap(S.cam.lon - dx / k * DEG);
+    S.cam.lat = clamp(S.cam.lat + dy / k * DEG, -70, 75);
+    request(); return;
+  }
+  const L = limitsMap(), T = S.T;
+  if (!L) return;
+  // resist past the edge of the view
+  const over = (t, lo, hi) => t < lo ? lo - t : t > hi ? t - hi : 0;
+  const rx = [L.cx - L.bb[2] * T.s, L.cx - L.bb[0] * T.s], ry = [L.cy - L.bb[3] * T.s, L.cy - L.bb[1] * T.s];
+  const ox = over(T.tx + dx, rx[0], rx[1]), oy = over(T.ty + dy, ry[0], ry[1]);
+  T.tx += ox > 0 ? dx * 0.3 / (1 + ox / 60) : dx;
+  T.ty += oy > 0 ? dy * 0.3 / (1 + oy / 60) : dy;
+  request();
+}
+function zoomBy(f, x, y) {
+  if (S.globe) {
+    const r = availRect(), kg = Math.min(r.w, r.h) * 0.45;
+    S.cam.k = clamp(S.cam.k * f, kg * 0.85, kg * 6);
+    request(); return;
+  }
+  const L = limitsMap(), T = S.T;
+  if (!L) return;
+  let s = T.s * f;
+  if (s > L.sMax) s = L.sMax * Math.pow(s / L.sMax, 0.3);
+  if (s < L.sMin) s = L.sMin * Math.pow(s / L.sMin, 0.3);
+  const ff = s / T.s;
+  T.tx = x - (x - T.tx) * ff; T.ty = y - (y - T.ty) * ff; T.s = s;
+  request();
+}
+function stepInertia(t) {
+  const I = S.inertia, dt = Math.min(40, t - I.t); I.t = t;
+  if (dt <= 0) return true;
+  panBy(I.vx * dt, I.vy * dt);
+  const d = Math.exp(-dt / 325);
+  I.vx *= d; I.vy *= d;
+  if (Math.hypot(I.vx, I.vy) < 0.02) { S.inertia = null; settle(); return false; }
+  return true;
+}
+// spring back inside the limits, then rebuild detail
+function settle() {
+  if (S.globe) { request(); return; }
+  const L = limitsMap(); if (!L) return;
+  const T = S.T;
+  let s = clamp(T.s, L.sMin, L.sMax);
+  const ff = s / T.s;
+  let tx = L.cx - (L.cx - T.tx) * ff, ty = L.cy - (L.cy - T.ty) * ff;
+  tx = clamp(tx, L.cx - L.bb[2] * s, L.cx - L.bb[0] * s); ty = clamp(ty, L.cy - L.bb[3] * s, L.cy - L.bb[1] * s);
+  if (Math.abs(s - T.s) > 1e-4 || Math.abs(tx - T.tx) > 0.5 || Math.abs(ty - T.ty) > 0.5) animateT({ s, tx, ty }, 320, () => scheduleCommit());
+  else scheduleCommit();
+}
+
+// ============================================================ hit testing
+function partAt(bx, by) {
+  const sc = S.scene; if (!sc) return null;
+  for (let i = sc.parts.length - 1; i >= 0; i--) { const p = sc.parts[i]; if (!p.rect || (bx >= p.rect[0] && bx <= p.rect[2] && by >= p.rect[1] && by <= p.rect[3])) return p; }
+  return null;
+}
+function boundsHas(f, g) {
+  if (!f._bounds) f._bounds = d3.geoBounds(f._g || { type: 'MultiPolygon', coordinates: [] });
+  const [[w, s], [e, n]] = f._bounds;
+  if (g[1] < s - 0.01 || g[1] > n + 0.01) return false;
+  return w <= e ? (g[0] >= w - 0.01 && g[0] <= e + 0.01) : (g[0] >= w || g[0] <= e);
+}
+function shapeAt(part, bx, by) {
+  const g = part.proj.invert([bx, by]);
+  if (!g || isNaN(g[0]) || d3.geoDistance(g, part.center) > Math.PI / 2) return null;
+  for (const fl of part.fills) {
+    if (fl.role !== 'child') continue;
+    fl.f._g = fl.g;
+    if (boundsHas(fl.f, g) && d3.geoContains(fl.g, g)) return fl.f;
+  }
+  return null;
+}
+// What is under a tap: dots, small-place rings, then shapes (with a little slack around the finger).
+function hitAt(sx, sy, opts = {}) {
+  const sc = S.scene; if (!sc) return null;
+  const T = S.T, bx = (sx - T.tx) / T.s, by = (sy - T.ty) / T.s;
+  const part = partAt(bx, by); if (!part) return null;
+  if (isDotSet(S.set)) {
+    let best = null, bd = opts.radius || 24;
+    for (const d of part.dots) { const x = d.x * T.s + T.tx, y = d.y * T.s + T.ty, dd = Math.hypot(x - sx, y - sy); if (dd < bd) { bd = dd; best = d.f; } }
+    return best;
+  }
+  if (part.marks) { let best = null, bd = 18; for (const m of part.marks) { const dd = Math.hypot(m.x - sx, m.y - sy); if (dd < bd) { bd = dd; best = m.f; } } if (best) return best; }
+  let f = shapeAt(part, bx, by);
+  if (f) return f;
+  for (const r of [10, 20]) for (let a = 0; a < 8; a++) {
+    const x = sx + Math.cos(a * Math.PI / 4) * r, y = sy + Math.sin(a * Math.PI / 4) * r;
+    f = shapeAt(part, (x - T.tx) / T.s, (y - T.ty) / T.s);
+    if (f) return f;
+  }
+  return null;
+}
+function screenOf(f) {
+  const sc = S.scene; if (!sc) return null;
+  const T = S.T;
+  for (const part of sc.parts) {
+    const has = part.fills.some(x => x.f === f) || part.dots.some(x => x.f === f);
+    if (!has) continue;
+    if (d3.geoDistance(f.lp, part.center) > 1.5) return null;
+    const p = part.proj(f.lp);
+    return [p[0] * T.s + T.tx, p[1] * T.s + T.ty];
+  }
+  return null;
+}
+
+// ============================================================ explore UI
+const callout = $('#callout');
+function showCallout(f, at, bad) {
+  S.callout = { f, at, bad };
+  callout.firstElementChild.textContent = f.name;
+  callout.classList.toggle('leaf', !canEnter(f) || Q.on);
+  callout.classList.toggle('bad', !!bad);
+  callout.classList.remove('hidden');
+  callout.style.animation = 'none'; void callout.offsetWidth; callout.style.animation = '';
+  placeCallout();
+}
+function hideCallout() { S.callout = null; callout.classList.add('hidden'); }
+function hideCalloutSoft() { if (!Q.on) { /* keep while panning; it follows the place */ } }
+function placeCallout() {
+  const co = S.callout; if (!co) return;
+  let p = screenOf(co.f);
+  const r = availRect();
+  if (!p || p[0] < 0 || p[0] > S.W || p[1] < r.y || p[1] > S.H - 10) p = co.at ? [co.at[0], co.at[1]] : null;
+  if (!p) { callout.style.opacity = 0; return; }
+  callout.style.opacity = 1;
+  const w = callout.offsetWidth;
+  const x = clamp(p[0] - w / 2, 8, S.W - w - 8), y = p[1] - 50;
+  callout.style.transform = `translate(${x}px,${Math.max(r.y - 6, y)}px)`;
+}
+callout.addEventListener('click', () => { if (!Q.on && S.callout && canEnter(S.callout.f)) go(viewOf(S.callout.f)); });
+
+function onTap(x, y) {
+  if (Q.on) { quizTap(x, y); return; }
+  const f = hitAt(x, y);
+  if (!f) { S.sel = null; hideCallout(); markRow(); request(); return; }
+  if (S.sel === f && canEnter(f)) { go(viewOf(f)); return; }
+  S.sel = f; showCallout(f, [x, y]); markRow(f); request();
+}
+
+// ---- bottom sheet
+const sheet = $('#sheet'), sheetHead = $('#sheetHead');
+let sheetState = 'peek', sheetY = 0, det = { peek: 0, half: 0, full: 0, hidden: 0 };
+function layoutSheet() {
+  const H = S.H || innerHeight;
+  const st = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--stpx')) || 0;
+  const fullTop = st + 64;
+  const hgt = H - fullTop;
+  sheet.style.height = hgt + 'px';
+  const peekH = 22 + sheetHead.offsetHeight + safeBottom() + 6;
+  det = { full: 0, half: Math.max(0, hgt - Math.round(H * 0.55)), peek: Math.max(0, hgt - peekH), hidden: hgt + 20 };
+  S.top = st + 62;
+  const wide = S.W >= 700;
+  S.bottom = wide ? 16 : peekH;
+  setSheet(Q.on ? 'hidden' : sheetState, false);
+}
+function setSheet(state, anim = true) {
+  sheetState = state;
+  sheetY = det[state];
+  sheet.classList.toggle('anim', anim);
+  sheet.style.transform = `translateY(${sheetY}px)`;
+}
+(() => {
+  let drag = null;
+  const start = e => {
+    if (e.target.closest('button')) return;
+    drag = { y0: e.clientY, s0: sheetY, samples: [{ t: now(), y: e.clientY }], id: e.pointerId };
+    sheet.classList.remove('anim');
+  };
+  const move = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dy = e.clientY - drag.y0;
+    if (!drag.on && Math.abs(dy) < 5) return;
+    if (!drag.on) { drag.on = true; try { e.target.setPointerCapture(e.pointerId); } catch (x) { } }
+    let y = drag.s0 + dy;
+    if (y < 0) y = y * 0.25;
+    sheetY = y; sheet.style.transform = `translateY(${y}px)`;
+    drag.samples.push({ t: now(), y: e.clientY });
+    while (drag.samples.length > 2 && now() - drag.samples[0].t > 100) drag.samples.shift();
+  };
+  const end = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null;
+    if (!d.on) { if (e.target.closest('.grab')) setSheet(sheetState === 'peek' ? 'half' : 'peek'); return; }
+    const a = d.samples[0], b = d.samples[d.samples.length - 1];
+    const v = (b.y - a.y) / Math.max(16, b.t - a.t);
+    const target = sheetY + v * 250;
+    let bestK = 'peek', bd = 1e9;
+    for (const k of ['full', 'half', 'peek']) { const dd = Math.abs(det[k] - target); if (dd < bd) { bd = dd; bestK = k; } }
+    setSheet(bestK);
+  };
+  for (const el of [sheet.querySelector('.grab'), sheetHead]) { el.addEventListener('pointerdown', start); }
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
+})();
+
+function renderSheet() {
+  const v = S.view;
+  $('#title').textContent = v.title;
+  $('#count').textContent = S.items.length || '';
+  $('#back').classList.toggle('hidden', v.lvl === 0 || Q.on);
+  const sets = setsOf(v), seg = $('#sets');
+  seg.innerHTML = '';
+  seg.classList.toggle('single', sets.length < 2);
+  for (const s of sets) {
+    const b = document.createElement('button');
+    b.textContent = setLabel(s); b.classList.toggle('on', s === S.set);
+    b.addEventListener('click', () => { if (S.set === s) return; S.set = s; S.sel = null; hideCallout(); refreshItems(); renderSheet(); rebuild(); });
+    seg.appendChild(b);
+  }
+  renderBest();
+  renderList();
+  layoutSheet();
+}
+function bestKey(mode) {
+  const o = store.s.opts;
+  return [S.view.key, S.set, mode, o.outlines, o.tries, isDotSet(S.set) && S.set === 'cities' ? o.count : ''].join('|');
+}
+function renderBest() {
+  for (const m of ['click', 'type']) {
+    const b = store.s.best[bestKey(m)];
+    document.querySelector(`[data-best="${m}"]`).textContent = b ? b.pct + '%' : '';
+  }
+}
+function renderList() {
+  const list = $('#list');
+  list.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  for (const f of S.items) {
+    const row = document.createElement('button');
+    row.className = 'row'; row._f = f;
+    const sp = document.createElement('span'); sp.textContent = f.name; row.appendChild(sp);
+    if (f.kind === 'city' && S.view.lvl === 2 && f.region && S.view.country.regions.length > 1) { const em = document.createElement('em'); em.textContent = f.region.name; row.appendChild(em); }
+    if (canEnter(f)) {
+      const go_ = document.createElement('i'); go_.className = 'go';
+      go_.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+      go_.addEventListener('click', e => { e.stopPropagation(); go(viewOf(f)); });
+      row.appendChild(go_);
+    }
+    row.addEventListener('click', () => pickFromList(f));
+    frag.appendChild(row);
+  }
+  list.appendChild(frag);
+  list.scrollTop = 0;
+}
+function markRow(f) { for (const r of $('#list').children) r.classList.toggle('sel', r._f === f); }
+function pickFromList(f) {
+  setSheet('peek');
+  S.sel = f; markRow(f);
+  bringIntoView(f, () => { showCallout(f); request(); });
+  request();
+}
+// Pan (and zoom if tiny) so a place sits in the clear part of the screen.
+function bringIntoView(f, done, force) {
+  const r = availRect();
+  if (S.globe) {
+    const to = { ...S.cam, lon: f.lp[0], lat: clamp(f.lp[1], -60, 70) };
+    const p = projFor(S.cam)(f.lp), vis = d3.geoDistance(f.lp, [S.cam.lon, S.cam.lat]) < 1.1;
+    if (!force && vis && p[0] > 40 && p[0] < r.w - 40 && p[1] > r.y + 40 && p[1] < r.y + r.h - 40) { if (done) done(); return; }
+    S.live = false;
+    const from = { ...S.cam }, interp = d3.geoInterpolate([from.lon, from.lat], [to.lon, to.lat]);
+    S.anim = { t0: now(), ms: 650, step(e) { const ll = interp(e); S.cam = { ...S.cam, lon: ll[0], lat: ll[1] }; }, done };
+    request(); return;
+  }
+  const p = screenOf(f);
+  const T = S.T, sc = S.scene;
+  if (!sc) { if (done) done(); return; }
+  let s = T.s;
+  if (f.kind !== 'city' && f.area) { const size = Math.sqrt(f.area) * sc.cam.k * RAD * s; if (size < 10) s = Math.min(limitsMap().sMax, s * 14 / Math.max(size, 1)); }
+  const m = 50;
+  if (p && s === T.s && p[0] > m && p[0] < r.w - m && p[1] > r.y + m && p[1] < r.y + r.h - m) { if (done) done(); return; }
+  let tx, ty;
+  const part = sc.parts.find(pp => pp.fills.some(x => x.f === f) || pp.dots.some(x => x.f === f)) || sc.parts[0];
+  const b = part.proj(f.lp);
+  tx = r.w / 2 - b[0] * s; ty = r.y + r.h / 2 - b[1] * s;
+  animateT({ s, tx, ty }, 450, () => { scheduleCommit(); if (done) done(); });
+}
+
+// ---- options popover
+const optsEl = $('#opts');
+function openOpts() {
+  const o = store.s.opts;
+  for (const seg of optsEl.querySelectorAll('[data-opt]')) for (const b of seg.children) b.classList.toggle('on', +b.dataset.v === o[seg.dataset.opt]);
+  $('#countOpt').classList.toggle('hidden', S.set !== 'cities');
+  optsEl.classList.remove('hidden');
+  optsEl.style.bottom = (S.H - sheet.getBoundingClientRect().top + 10) + 'px';
+  $('#optsBtn').classList.add('on');
+}
+function closeOpts() { optsEl.classList.add('hidden'); $('#optsBtn').classList.remove('on'); }
+$('#optsBtn').addEventListener('click', () => optsEl.classList.contains('hidden') ? openOpts() : closeOpts());
+for (const seg of optsEl.querySelectorAll('[data-opt]')) for (const b of seg.children) b.addEventListener('click', () => {
+  store.s.opts[seg.dataset.opt] = +b.dataset.v; store.save();
+  for (const x of seg.children) x.classList.toggle('on', x === b);
+  if (seg.dataset.opt === 'count' && S.set === 'cities') { refreshItems(); renderList(); $('#count').textContent = S.items.length; rebuild(); }
+  renderBest();
+});
+
+// ---- top buttons
+$('#back').addEventListener('click', goUp);
+$('#searchBtn').addEventListener('click', openSearch);
+
+// ---- search
+let searchIndex = null;
+function buildSearch() {
+  const out = [];
+  const add = (f, sub, rank) => out.push({ f, n: norm(f.name), alts: (f.alts || []).map(norm), sub, rank });
+  D.conts.forEach(c => add(c, 'Continent', 0));
+  D.countries.forEach(c => add(c, c.cont >= 0 ? D.conts[c.cont].name : '', c.quiz ? 1 : 2));
+  D.regions.forEach(r => add(r, D.countries[r.country].name, 3));
+  D.cities.forEach(c => add(c, (c.region ? c.region.name + ', ' : '') + D.countries[c.country].name, 4 + (c.rank || 0) / 20));
+  return out;
+}
+function openSearch() {
+  if (Q.on) return;
+  $('#searchview').classList.remove('hidden');
+  const q = $('#q'); q.value = ''; renderSearch('');
+  q.focus();
+  D.placesReady.then(() => { if (!searchIndex) { searchIndex = buildSearch(); renderSearch(q.value); } });
+}
+function closeSearch() { $('#q').blur(); $('#searchview').classList.add('hidden'); }
+$('#svClose').addEventListener('click', closeSearch);
+$('#q').addEventListener('input', e => renderSearch(e.target.value));
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { const first = $('#svList').firstElementChild; if (first) first.click(); } });
+function renderSearch(q) {
+  const list = $('#svList'); list.innerHTML = '';
+  const n = norm(q);
+  if (!n || !searchIndex) return;
+  const res = [];
+  for (const e of searchIndex) {
+    let sc = -1;
+    if (e.n === n) sc = 0; else if (e.n.startsWith(n)) sc = 1;
+    else if (e.alts.some(a => a === n)) sc = 0.5; else if (e.alts.some(a => a.startsWith(n))) sc = 1.5;
+    else if (n.length >= 3 && e.n.includes(n)) sc = 2;
+    if (sc >= 0) res.push([sc * 10 + e.rank, e]);
+  }
+  res.sort((a, b) => a[0] - b[0]);
+  const frag = document.createDocumentFragment();
+  for (const [, e] of res.slice(0, 60)) {
+    const row = document.createElement('button'); row.className = 'row';
+    const sp = document.createElement('span');
+    const b = document.createElement('b'); b.textContent = e.f.name; b.style.fontWeight = 500;
+    const sm = document.createElement('small'); sm.textContent = e.sub;
+    sp.append(b, sm); row.appendChild(sp);
+    row.addEventListener('click', () => { closeSearch(); jumpTo(e.f); });
+    frag.appendChild(row);
+  }
+  list.appendChild(frag);
+}
+function jumpTo(f) {
+  const select = () => { if (!S.itemSet.has(f)) return; S.sel = f; markRow(f); bringIntoView(f, () => { showCallout(f); request(); }); };
+  if (f.kind === 'cont' || f.kind === 'country') { go(viewOf(f), { after: () => { } }); return; }
+  if (f.kind === 'region') { go(V_region(f)); return; }
+  const v = f.region && f.region.cities.length ? V_region(f.region) : V_country(D.countries[f.country]);
+  go(v, {
+    set: 'cities', after: () => {
+      if (!S.itemSet.has(f)) { S.items = [f, ...S.items]; S.itemSet = new Set(S.items); renderList(); rebuild(); }
+      select();
+    }
+  });
+}
+
+// ---- help
+$('#helpBtn').addEventListener('click', () => { closeSearch(); $('#help').classList.remove('hidden'); });
+$('#helpClose').addEventListener('click', () => $('#help').classList.add('hidden'));
+$('#resetBtn').addEventListener('click', e => {
+  const b = e.currentTarget;
+  if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again to reset'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Reset scores'; }, 3000); return; }
+  store.s.best = {}; store.save(); renderBest(); delete b.dataset.armed; b.textContent = 'Scores reset';
+});
+
+// ============================================================ quiz
+const Q = { on: false, state: new Map() };
+const answer = $('#answer');
+for (const b of document.querySelectorAll('.mode')) b.addEventListener('click', () => startQuiz(b.dataset.mode));
+function startQuiz(mode) {
+  if (!S.items.length || S.anim) return;
+  closeOpts(); hideCallout(); S.sel = null; markRow();
+  const o = store.s.opts;
+  Object.assign(Q, {
+    on: true, mode, items: shuffle(S.items.slice()), i: 0, tries: 0, state: new Map(), score: 0, t0: now(), missed: [],
+    outlines: !!o.outlines, maxTries: o.tries, cur: null, blink: null, view: S.view, set: S.set, key: bestKey(mode), lock: false
+  });
+  if (mode === 'type') { answer.value = ''; answer.placeholder = setLabel(S.set, true); $('#typebar').classList.remove('hidden'); answer.focus(); }
+  $('#hud').classList.remove('hidden'); $('#back').classList.add('hidden'); $('#searchBtn').classList.add('hidden');
+  setSheet('hidden');
+  Q.timer = setInterval(() => $('#qtime').textContent = fmtTime(now() - Q.t0), 250);
+  $('#qtime').textContent = '0:00';
+  rebuild();
+  setTimeout(() => { refitQuiz(); nextItem(true); }, mode === 'type' ? 350 : 0);
+}
+// the clear map area changes when the keyboard and quiz bar show, so fit again
+function refitQuiz() {
+  if (!Q.on) return;
+  if (S.globe) { const c = globeCam(S.cam.lon, S.cam.lat); S.cam.k = c.k; S.cam.x = c.x; S.cam.y = c.y; request(); return; }
+  S.cam = camForView(S.view); S.kFit = S.cam.k; S.T = { s: 1, tx: 0, ty: 0 }; rebuild();
+}
+function nextItem(first) {
+  if (!first) Q.i++;
+  Q.tries = 0;
+  if (Q.i >= Q.items.length) { finishQuiz(); return; }
+  Q.cur = Q.items[Q.i];
+  const pr = $('#prompt');
+  pr.className = 'prompt';
+  pr.textContent = Q.mode === 'click' ? Q.cur.name : '';
+  if (Q.mode === 'type') { pr.innerHTML = '<small>' + setLabel(Q.set, true) + '</small>'; answer.value = ''; bringIntoView(Q.cur, null); }
+  $('#qcount').textContent = (Q.i + 1) + '/' + Q.items.length;
+  $('#qprog').style.width = (Q.i / Q.items.length * 100) + '%';
+  request();
+}
+function credit(tries) { return [1, 0.5, 0.25][tries] || 0; }
+function good() {
+  const f = Q.cur;
+  Q.state.set(f, Q.tries); Q.score += credit(Q.tries);
+  flashHud('ok');
+  if (Q.mode === 'type') { const pr = $('#prompt'); pr.className = 'prompt ok'; pr.textContent = f.name; }
+  if (navigator.vibrate) navigator.vibrate(8);
+  Q.lock = true;
+  setTimeout(() => { Q.lock = false; nextItem(); }, Q.mode === 'type' ? 450 : 120);
+}
+function miss(tapped, at) {
+  Q.tries++;
+  flashHud('bad');
+  if (navigator.vibrate) navigator.vibrate([15, 40, 15]);
+  if (Q.tries >= Q.maxTries) {
+    const f = Q.cur;
+    Q.state.set(f, 3); Q.missed.push(f);
+    Q.blink = { f, until: now() + 1100 };
+    if (Q.mode === 'type') { const pr = $('#prompt'); pr.className = 'prompt bad'; pr.textContent = f.name; Q.lock = true; setTimeout(() => { Q.lock = false; nextItem(); }, 1300); }
+    else { showCallout(f, null, true); setTimeout(() => { if (S.callout && S.callout.f === f) hideCallout(); }, 1400); nextItem(); }
+  }
+  request();
+}
+function flashHud(k) { const h = $('#hud'); h.classList.remove('flash-ok', 'flash-bad'); void h.offsetWidth; h.classList.add('flash-' + k); clearTimeout(flashHud.t); flashHud.t = setTimeout(() => h.classList.remove('flash-' + k), 450); }
+function quizTap(x, y) {
+  if (Q.mode !== 'click' || Q.lock || !Q.cur) return;
+  const dots = isDotSet(S.set);
+  if (dots && !Q.outlines) {
+    // no dots shown: the tap must land near the place
+    const p = screenOf(Q.cur);
+    if (p && Math.hypot(p[0] - x, p[1] - y) < 26) { hideCallout(); good(); return; }
+    S.missMark = { x, y, until: now() + 700 }; S.flashUntil = now() + 700;
+    miss(null); return;
+  }
+  const f = hitAt(x, y);
+  if (!f) return;
+  if (f === Q.cur) { hideCallout(); good(); return; }
+  if (Q.state.has(f)) { showCallout(f, [x, y]); setTimeout(() => { if (S.callout && S.callout.f === f) hideCallout(); }, 900); return; }
+  S.flash = { f }; S.flashUntil = now() + 650;
+  showCallout(f, [x, y], true);
+  setTimeout(() => { if (S.callout && S.callout.f === f) hideCallout(); }, 900);
+  miss(f);
+}
+function matches(f, text) {
+  const n = norm(text);
+  if (!n) return false;
+  if (norm(f.name) === n) return true;
+  return (f.alts || []).some(a => norm(a) === n);
+}
+answer.addEventListener('input', () => { if (Q.on && Q.mode === 'type' && !Q.lock && matches(Q.cur, answer.value)) good(); });
+$('#typebar').addEventListener('submit', e => {
+  e.preventDefault();
+  if (!Q.on || Q.lock || !Q.cur) return;
+  const v = answer.value.trim(); if (!v) return;
+  const n = norm(v), names = [Q.cur.name, ...(Q.cur.alts || [])].map(norm);
+  if (names.some(x => x === n || (x.length >= 6 && lev(x, n) <= 1))) { good(); return; }
+  const tb = $('#typebar'); tb.classList.remove('bad'); void tb.offsetWidth; tb.classList.add('bad'); setTimeout(() => tb.classList.remove('bad'), 400);
+  answer.value = '';
+  miss(null);
+});
+$('#skip').addEventListener('pointerdown', e => e.preventDefault());   // keep the keyboard up
+$('#skip').addEventListener('click', () => { if (!Q.on || Q.lock) return; Q.tries = Q.maxTries - 1; miss(null); answer.focus(); });
+$('#quit').addEventListener('click', () => endQuiz());
+function finishQuiz() {
+  const ms = now() - Q.t0, n = Q.items.length, pct = Math.round(Q.score / n * 100);
+  $('#qprog').style.width = '100%';
+  const old = store.s.best[Q.key];
+  const better = !old || pct > old.pct || (pct === old.pct && ms < old.ms);
+  if (better) { store.s.best[Q.key] = { pct, ms }; store.save(); }
+  $('#rScore').textContent = pct + '%';
+  $('#rMeta').textContent = fmtTime(ms) + (old && !better ? ' · Best ' + old.pct + '%' : better && old ? ' · New best' : '');
+  const m = $('#rMissed'); m.innerHTML = '';
+  if (Q.missed.length) { const b = document.createElement('b'); b.textContent = Q.missed.map(f => f.name).join(', '); m.appendChild(b); }
+  answer.blur();
+  clearInterval(Q.timer);
+  Q.cur = null;
+  setTimeout(() => $('#result').classList.remove('hidden'), 350);
+}
+$('#rAgain').addEventListener('click', () => { const mode = Q.mode; $('#result').classList.add('hidden'); endQuiz(true); startQuiz(mode); });
+$('#rDone').addEventListener('click', () => { $('#result').classList.add('hidden'); endQuiz(); });
+function endQuiz(quick) {
+  clearInterval(Q.timer);
+  Q.on = false; Q.cur = null; Q.state = new Map(); Q.blink = null;
+  answer.blur();
+  $('#hud').classList.add('hidden'); $('#typebar').classList.add('hidden'); $('#searchBtn').classList.remove('hidden');
+  hideCallout();
+  renderSheet();
+  setSheet('peek');
+  if (!quick) refit(); else rebuild();
+}
+
+// ============================================================ boot
+function readSafe() {
+  // measure env(safe-area-inset-*) once so JS can use it
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;top:0;left:0;height:env(safe-area-inset-top,0px);width:env(safe-area-inset-bottom,0px);visibility:hidden';
+  document.body.appendChild(d);
+  document.documentElement.style.setProperty('--stpx', d.offsetHeight);
+  document.documentElement.style.setProperty('--sbpx', d.offsetWidth);
+  d.remove();
+}
+window.addEventListener('resize', resize);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => { resize(); if (Q.on && Q.mode === 'type') setTimeout(refitQuiz, 50); });
+  window.visualViewport.addEventListener('scroll', () => window.scrollTo(0, 0));
+}
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('dblclick', e => e.preventDefault());
+
+async function boot() {
+  readSafe();
+  resize();
+  busy(1);
+  try { await loadWorld(); } catch (e) { busy(-1); toast('Could not load the map'); return; }
+  busy(-1);
+  for (const k in D.bundles) { }
+  const v0 = viewFromKey(store.s.last);
+  if (v0.lvl > 0) await D.placesReady;
+  S.cam = globeCam(-20, 25);
+  await go(v0.lvl > 0 ? v0 : V_world(), { instant: true });
+  // gentle first spin of the globe until touched
+  if (S.view.lvl === 0) {
+    let last = now();
+    const spin = () => {
+      if (S.view.lvl !== 0 || ptrs.size || S.anim || S.sel || Q.on || S.stopSpin) return;
+      const t = now(); S.cam.lon = wrap(S.cam.lon + (t - last) * 0.004); last = t; request(); requestAnimationFrame(spin);
+    };
+    canvas.addEventListener('pointerdown', () => S.stopSpin = true, { once: true });
+    requestAnimationFrame(spin);
+  }
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+}
+boot();
