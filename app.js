@@ -130,12 +130,54 @@ function arcVisible(a) {
   const cd = CULL.sl * a.sl + CULL.cl * a.cl * Math.cos(a.lon - CULL.lon);
   return Math.acos(clamp(cd, -1, 1)) - a.rad < CULL.r;
 }
+// An arc's points at one detail level, worked out once and kept (a few levels per arc).
+function arcPts(a, L) {
+  const cache = a.lc || (a.lc = new Map());
+  let c = cache.get(L);
+  if (!c) {
+    const src = a.c, l = a.l, n = l.length;
+    let m = 0;
+    for (let j = 0; j < n; j++) if (l[j] >= L) m++;
+    c = new Float64Array(m * 2);
+    for (let j = 0, k = 0; j < n; j++) if (l[j] >= L) { c[k++] = src[2 * j]; c[k++] = src[2 * j + 1]; }
+    cache.set(L, c);
+    if (cache.size > 4) cache.delete(cache.keys().next().value);
+  }
+  return c;
+}
 function pushArc(out, rf, lv) {
   const a = D.arcs[rf < 0 ? ~rf : rf];
   if (!a) return;
-  const L = arcVisible(a) ? lv : Math.max(lv, FAR), c = a.c, l = a.l, n = l.length;
-  if (rf >= 0) { for (let j = out.length ? 1 : 0; j < n; j++) if (l[j] >= L) out.push([c[2 * j], c[2 * j + 1]]); }
-  else { for (let j = out.length ? n - 2 : n - 1; j >= 0; j--) if (l[j] >= L) out.push([c[2 * j], c[2 * j + 1]]); }
+  const c = arcPts(a, arcVisible(a) ? lv : Math.max(lv, FAR)), n = c.length >> 1;
+  if (rf >= 0) { for (let j = out.length ? 1 : 0; j < n; j++) out.push([c[2 * j], c[2 * j + 1]]); }
+  else { for (let j = out.length ? n - 2 : n - 1; j >= 0; j--) out.push([c[2 * j], c[2 * j + 1]]); }
+}
+// A cap (centre + radius) around a whole shape, so shapes nowhere near the screen are skipped.
+function featCap(f) {
+  if (f._cap) return f._cap;
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, ref = null, any = false;
+  if (f.polys) for (const p of f.polys) for (const rf of p[0]) {
+    const a = D.arcs[rf < 0 ? ~rf : rf]; if (!a) continue;
+    const b = a.b;
+    if (ref === null) ref = (b[0] + b[2]) / 2;
+    // longitudes measured from the first piece, so shapes across the 180° line stay together
+    const lo = ref + wrap(b[0] - ref), hi = lo + (b[2] - b[0]);
+    x0 = Math.min(x0, lo); x1 = Math.max(x1, hi); y0 = Math.min(y0, b[1]); y1 = Math.max(y1, b[3]); any = true;
+  }
+  if (!any || x1 - x0 > 300) return (f._cap = { all: true });
+  const c = [wrap((x0 + x1) / 2), (y0 + y1) / 2];
+  let r = 0;
+  for (const p of [[x0, y0], [x0, y1], [x1, y0], [x1, y1], [c[0], y0], [c[0], y1]]) r = Math.max(r, d3.geoDistance(c, p));
+  return (f._cap = { sl: Math.sin(c[1] * RAD), cl: Math.cos(c[1] * RAD), lon: c[0] * RAD, r });
+}
+let FCULL = null;   // cap used to skip whole shapes (on the globe: the visible half)
+function featNear(f) {
+  const C = FCULL || CULL;
+  if (!C) return true;
+  const k = featCap(f);
+  if (k.all) return true;
+  const cd = C.sl * k.sl + C.cl * k.cl * Math.cos(k.lon - C.lon);
+  return Math.acos(clamp(cd, -1, 1)) - k.r < C.r;
 }
 function ringOf(refs, lv) {
   const out = [];
@@ -183,9 +225,11 @@ function linesOf(ids, lv) {
   const coords = [];
   for (const id of ids) {
     const a = D.arcs[id]; if (!a || !arcVisible(a)) continue;
-    const c = a.c, l = a.l, n = l.length, line = [];
-    for (let j = 0; j < n; j++) if (l[j] >= lv) line.push([c[2 * j], c[2 * j + 1]]);
-    if (line.length >= 2) coords.push(line);
+    const c = arcPts(a, lv), n = c.length >> 1;
+    if (n < 2) continue;
+    const line = new Array(n);
+    for (let j = 0; j < n; j++) line[j] = [c[2 * j], c[2 * j + 1]];
+    coords.push(line);
   }
   return cachePut(ids, key, { type: 'MultiLineString', coordinates: coords });
 }
@@ -285,11 +329,13 @@ const ctx = canvas.getContext('2d');
 const P = d3.geoOrthographic().clipAngle(90).precision(0.6);
 
 const GRAT = d3.geoGraticule10();
-function projFor(cam) { return d3.geoOrthographic().clipAngle(90).precision(S.globe || S.moving || S.live ? 1.5 : 0.6).rotate([-cam.lon, -cam.lat]).scale(cam.k).translate([cam.x, cam.y]); }
+// curve-smoothing tolerance in pixels: looser while moving (cheaper), fine when still
+function projFor(cam) { return d3.geoOrthographic().clipAngle(90).precision(S.moving || S.live ? 2.5 : S.globe ? 1.2 : 0.6).rotate([-cam.lon, -cam.lat]).scale(cam.k).translate([cam.x, cam.y]); }
 
 function resize() {
   const vv = window.visualViewport;
-  S.dpr = Math.min(window.devicePixelRatio || 1, 3);
+  // 2x is as sharp as the eye can tell on a map; 3x phones would paint 2.25x the pixels for nothing
+  S.dpr = Math.min(window.devicePixelRatio || 1, 2);
   const W = window.innerWidth, H = window.innerHeight;
   const changed = W !== S.W || H !== S.H;
   S.W = W; S.H = H;
@@ -399,18 +445,82 @@ function cullFor(proj) {
 }
 function boxCull(b) { const c = boxCenter(b); return { c, r: d3.geoDistance(c, [b[0], b[1]]) * 1.2 + 0.03 }; }
 
-function buildPart(proj, L, lv, cull, rect) {
+// Fast drawing for map views: the orthographic formula applied directly, with long straight
+// lon/lat edges (like the 49th parallel) bent in small steps. Shapes that reach behind the
+// globe's horizon return false and are drawn by d3 instead, which clips them properly.
+function fastProjector(proj) {
+  const r = proj.rotate(), k = proj.scale(), t = proj.translate();
+  const l0 = -r[0] * RAD, p0 = -r[1] * RAD, s0 = Math.sin(p0), c0 = Math.cos(p0);
+  const step = Math.max(0.02, 6 / (k * RAD));   // degrees per ~6 px
+  let x = 0, y = 0;
+  const put = (lon, lat) => {
+    const l = lon * RAD - l0, p = lat * RAD, cp = Math.cos(p), sp = Math.sin(p), cl = Math.cos(l);
+    if (s0 * sp + c0 * cp * cl < 0.02) return false;
+    x = t[0] + k * cp * Math.sin(l); y = t[1] - k * (c0 * sp - s0 * cp * cl);
+    return true;
+  };
+  function ring(pts, ctx, line) {
+    let pl = 0, pa = 0, pen = false;
+    for (let i = 0; i < pts.length; i++) {
+      const lon = pts[i][0], lat = pts[i][1];
+      if (pen) {
+        const dl = lon - pl, da = lat - pa, m = Math.max(Math.abs(dl), Math.abs(da));
+        if (m > step) {
+          const n = Math.min(200, Math.ceil(m / step));
+          for (let j = 1; j < n; j++) { if (!put(pl + dl * j / n, pa + da * j / n)) { if (!line) return false; pen = false; break; } ctx.lineTo(x, y); }
+        }
+      }
+      if (!put(lon, lat)) { if (!line) return false; pen = false; }
+      else { if (pen) ctx.lineTo(x, y); else { ctx.moveTo(x, y); pen = true; } }
+      pl = lon; pa = lat;
+    }
+    if (!line) ctx.closePath();
+    return true;
+  }
+  return {
+    // one piece at a time: only pieces that reach the horizon go to the slower clipping path
+    polys(g, ctx, slow) {
+      const cs = g.coordinates;
+      if (cs.length === 1) { for (const rr of cs[0]) if (!ring(rr, ctx, false)) return false; return true; }
+      for (const poly of cs) {
+        const tp = new Path2D();
+        let ok = true;
+        for (const rr of poly) if (!ring(rr, tp, false)) { ok = false; break; }
+        if (ok) ctx.addPath(tp); else slow(poly, ctx);
+      }
+      return true;
+    },
+    lines(g, ctx) { for (const ln of g.coordinates) ring(ln, ctx, true); }
+  };
+}
+
+function buildPart(proj, L, lv, cull, rect, half) {
   setCull(cull);
+  // on the globe, shapes wholly on the far side are skipped (detail stays the same everywhere)
+  const hc = half ? [-proj.rotate()[0], -proj.rotate()[1]] : null;
+  FCULL = hc ? { sl: Math.sin(hc[1] * RAD), cl: Math.cos(hc[1] * RAD), lon: hc[0] * RAD, r: Math.PI / 2 + 0.05 } : null;
   const path = d3.geoPath(proj);
+  const fast = (cull || half) && !rect ? fastProjector(proj) : null;
+  const slow = (poly, ctx) => { path.context(ctx); path({ type: 'Polygon', coordinates: poly }); };
+  const shape = (g) => {
+    let p = new Path2D();
+    if (fast && fast.polys(g, p, slow)) return p;
+    p = new Path2D(); path.context(p); path(g); return p;
+  };
   const part = { proj, lv, rect, fills: [], lines: [], dots: [], ctx: null, near: null, center: [-proj.rotate()[0], -proj.rotate()[1]] };
-  const multi = (list) => { const p = new Path2D(); path.context(p); for (const f of list) path(geomOf(f, lv)); return p; };
+  const multi = (list) => { const p = new Path2D(); for (const f of list) if (featNear(f)) p.addPath(shape(geomOf(f, lv))); return p; };
   part.ctx = multi(L.ctx);
   part.near = multi(L.near);
   for (const fl of L.fills) {
-    const g = geomOf(fl.f, lv), p = new Path2D(); path.context(p); path(g);
-    part.fills.push({ f: fl.f, role: fl.role, path: p, g });
+    if (!featNear(fl.f)) continue;
+    const g = geomOf(fl.f, lv);
+    part.fills.push({ f: fl.f, role: fl.role, path: shape(g), g });
   }
-  for (const ln of L.lines) { const p = new Path2D(); path.context(p); path(linesOf(ln.ids, lv)); part.lines.push({ path: p, w: ln.w, c: ln.c }); }
+  for (const ln of L.lines) {
+    const p = new Path2D(), g = linesOf(ln.ids, lv);
+    if (fast) fast.lines(g, p); else { path.context(p); path(g); }
+    part.lines.push({ path: p, w: ln.w, c: ln.c });
+  }
   for (const c of L.dots) {
     if (d3.geoDistance(c.lp, part.center) > 1.5) continue;
     const xy = proj(c.lp);
@@ -426,7 +536,7 @@ function buildScene(cam, lvOverride) {
   const center = [cam.lon, cam.lat];
   const sc = { cam: { ...cam }, proj, globe: v.lvl === 0, parts: [] };
   if (sc.globe) {
-    sc.parts.push(buildPart(proj, L, lv, null));
+    sc.parts.push(buildPart(proj, L, lv, null, null, true));
   } else {
     const ins = insetBoxes(v);
     if (ins.length) {
@@ -468,7 +578,7 @@ function buildScene(cam, lvOverride) {
       for (const r of rects) { sc.bounds[0] = Math.min(sc.bounds[0], r[0]); sc.bounds[1] = Math.min(sc.bounds[1], r[1]); sc.bounds[2] = Math.max(sc.bounds[2], r[2]); sc.bounds[3] = Math.max(sc.bounds[3], r[3]); }
     } else { sc.parts.push(buildPart(proj, L, lv, cullCached(proj, cam.k))); sc.bounds = projBounds(proj, v.box); }
   }
-  setCull(null);
+  setCull(null); FCULL = null;
   return sc;
 }
 // Reuse the drawn area while the view moves a little, so shapes stay cached between frames.
@@ -513,14 +623,18 @@ function frame(t) {
   let more = false;
   if (S.anim) { more = stepAnim(t) || more; }
   if (S.inertia) { more = stepInertia(t) || more; }
-  if (S.view && (S.globe || S.live || S.moving)) {
-    // while moving, draw a little coarser if this device is slow, then full detail when it stops
-    const t0 = now();
-    S.scene = buildScene(S.cam, clamp(lvFor(S.cam.k) + S.boost, 3, 30));
-    const dt = now() - t0;
-    if (S.moving || S.live || S.anim) { if (dt > 16) S.boost = Math.min(4, S.boost + 1); else if (dt < 5 && S.boost > 0) S.boost--; }
-  }
+  const t0 = now(), rebuilt = !!(S.view && (S.globe || S.live || S.moving));
+  if (rebuilt) S.scene = buildScene(S.cam, clamp(lvFor(S.cam.k) + S.boost, 3, 30));
   draw(t);
+  if (rebuilt && (S.moving || S.live || S.anim)) {
+    // while moving, draw coarser if this device can't keep up (it remembers what worked),
+    // stepping detail back up only after a run of quick frames so it doesn't flicker between levels
+    const dt = now() - t0;
+    if (dt > 18) { S.boost = Math.min(4, S.boost + 1); S.fast = 0; }
+    else if (dt < 7) { if (++S.fast > 24 && S.boost > 0) { S.boost--; S.fast = 0; } }
+    else S.fast = 0;
+    S.learned = S.boost;
+  }
   placeCallout();
   if (Q.on && (Q.mode === 'type' || Q.blink)) more = true;
   if (S.flashUntil && t < S.flashUntil) more = true;
@@ -656,9 +770,10 @@ function drawMarks(part, t, T) {
 }
 
 // ============================================================ animation
-function animateCam(to, ms, done) {
+function animateCam(to, ms, done, flight) {
   const from = { ...S.cam }, interp = d3.geoInterpolate([from.lon, from.lat], [to.lon, to.lat]);
-  const dist = d3.geoDistance([from.lon, from.lat], [to.lon, to.lat]);
+  // only flights between places dip out and back in; springing back after a swipe must not zoom
+  const dist = flight ? d3.geoDistance([from.lon, from.lat], [to.lon, to.lat]) : 0;
   ms = ms || clamp(450 + dist * 380 + Math.abs(Math.log(to.k / from.k)) * 120, 500, 1100);
   S.live = true;
   S.anim = {
@@ -716,7 +831,7 @@ async function go(v, opts = {}) {
     S.globe = toGlobe; S.cam = to; S.boost = 0;
     rebuild();
     if (opts.after) opts.after();
-  });
+  }, true);
 }
 function goUp() { if (Q.on || !S.view || S.view.lvl === 0) return; go(parentOf(S.view)); }
 function refit() { if (!S.view || Q.on) return; stopMotion(); S.cam = camForView(S.view); S.kFit = S.cam.k; S.globe = S.view.lvl === 0; S.live = false; rebuild(); }
@@ -730,7 +845,10 @@ const ptrs = new Map();
 let G = null;          // current gesture
 function pt(e) { return { x: e.clientX, y: e.clientY }; }
 canvas.addEventListener('pointerdown', e => {
-  canvas.setPointerCapture(e.pointerId);
+  // a first finger means no other finger is down: drop any touch whose "up" never arrived,
+  // or the new swipe would be read as a pinch against that stale point (zooming in and out)
+  if (e.isPrimary) { ptrs.clear(); if (G && !G.quiet) G = null; }
+  try { canvas.setPointerCapture(e.pointerId); } catch (x) { }
   ptrs.set(e.pointerId, pt(e));
   clearTimeout(commitTimer);
   if (S.anim && S.anim.locked) return;
@@ -753,7 +871,8 @@ canvas.addEventListener('pointermove', e => {
   if (ptrs.size >= 2 && G.pinch) {
     const [a, b] = [...ptrs.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
-    zoomBy(d / G.pinch.d, cx, cy);
+    // fingers almost touching give wild ratios; one event never zooms more than 1.5x
+    if (d > 24 && G.pinch.d > 24) zoomBy(clamp(d / G.pinch.d, 0.67, 1.5), cx, cy);
     panBy(cx - G.pinch.cx, cy - G.pinch.cy);
     G.pinch = { d, cx, cy };
     G.samples = [];
@@ -793,6 +912,7 @@ function endPtr(e) {
 }
 canvas.addEventListener('pointerup', endPtr);
 canvas.addEventListener('pointercancel', endPtr);
+canvas.addEventListener('lostpointercapture', e => { if (ptrs.has(e.pointerId)) endPtr({ pointerId: e.pointerId, type: 'pointercancel' }); });
 canvas.addEventListener('wheel', e => { e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.002), e.clientX, e.clientY); clearTimeout(wheelT); wheelT = setTimeout(settle, 160); }, { passive: false });
 let wheelT = 0;
 
@@ -807,12 +927,14 @@ function camBounds() {
   const mx = w * 0.3 + 1, my = h * 0.3 + 1, extra = insetBoxes(v).length ? h * 0.8 : 0;
   return [b[0] - mx, Math.max(-85, b[1] - my - extra), b[2] + mx, Math.min(85, b[3] + my)];
 }
+// start each drag at the detail level this device managed last time
+function startMoving() { if (!S.moving) { S.boost = S.learned || 0; S.fast = 0; S.moving = true; } }
 function panBy(dx, dy) {
   const k = S.cam.k;
   if (S.globe) {
     S.cam.lon = wrap(S.cam.lon - dx / k * DEG);
     S.cam.lat = clamp(S.cam.lat + dy / k * DEG, -70, 75);
-    S.moving = true; request(); return;
+    startMoving(); request(); return;
   }
   let dLon = -dx / (k * Math.max(0.3, Math.cos(S.cam.lat * RAD))) * DEG, dLat = dy / k * DEG;
   const B = camBounds();
@@ -824,7 +946,7 @@ function panBy(dx, dy) {
   }
   S.cam.lon = wrap(S.cam.lon + dLon);
   S.cam.lat = clamp(S.cam.lat + dLat, -88, 88);
-  S.moving = true;
+  startMoving();
   request();
 }
 function zoomBy(f, x, y) {
@@ -834,7 +956,7 @@ function zoomBy(f, x, y) {
   if (k < lo) k = lo * Math.pow(k / lo, 0.3);
   const f2 = k / S.cam.k;
   S.cam.k = k;
-  if (S.globe) { S.moving = true; request(); return; }
+  if (S.globe) { startMoving(); request(); return; }
   // keep the spot under the fingers where it is
   panBy((x - S.cam.x) * (1 - f2), (y - S.cam.y) * (1 - f2));
 }
@@ -926,7 +1048,7 @@ function showCallout(f, at, bad) {
   callout.classList.toggle('leaf', !canEnter(f) || Q.on);
   callout.classList.toggle('bad', !!bad);
   callout.classList.remove('hidden');
-  callout.style.animation = 'none'; void callout.offsetWidth; callout.style.animation = '';
+  callout.style.animation = 'none'; S.callout.w = callout.offsetWidth; callout.style.animation = '';
   placeCallout();
 }
 function hideCallout() { S.callout = null; callout.classList.add('hidden'); }
@@ -938,7 +1060,7 @@ function placeCallout() {
   if (!p || p[0] < 0 || p[0] > S.W || p[1] < r.y || p[1] > S.H - 10) p = co.at ? [co.at[0], co.at[1]] : null;
   if (!p) { callout.style.opacity = 0; return; }
   callout.style.opacity = 1;
-  const w = callout.offsetWidth;
+  const w = co.w || 100;   // measured once when shown, so moving the map never forces a page layout
   const x = clamp(p[0] - w / 2, 8, S.W - w - 8), y = p[1] - 50;
   callout.style.transform = `translate(${x}px,${Math.max(r.y - 6, y)}px)`;
 }

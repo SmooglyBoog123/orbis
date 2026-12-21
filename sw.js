@@ -1,5 +1,5 @@
 // Offline cache. Raise VERSION after changing any file so phones pick up the update.
-const VERSION = 'orbis-3';
+const VERSION = 'orbis-4';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'lib/d3.min.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'data/world.json', 'data/places.json'];
 
 self.addEventListener('install', e => {
