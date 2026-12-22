@@ -15,6 +15,7 @@ Phone geography quizzes from the globe down to cities. Plain HTML/CSS/JS for Git
 - **Spacing** is FSRS-5 with its default weights, aiming for 85% remembered, longest gap 180 days. Within 110 km = easy, 250 km = known, 600 km = shaky, farther = missed (comes back in the same session).
 - **Guess / Sure** replace a confirm button. A close Guess comes back tomorrow and never counts as known. No gap is longer than 3 days until a place was right and Sure on two different days, and the next gap is at most 3 weeks (MapTap scores included, since one can be luck).
 - **MapTap sync** uses the official API (https://maptap.gg/api) with the player's own key: first time the 1,000 weakest places, later only what was played since. Read-only. The key is kept in this browser's storage and is left out of backups. **Never put a key in this repo.** MapTap's terms ban scraping, so nothing else is read from the site.
+- Synced places Orbis did not have join the map, search, city lists and quizzes on that device (`addExtras` in learn.js). They are always included on top of the chosen number of cities. Near-identical names at the same spot are merged with the built-in place.
 - A MapTap result counts as a review. **Type in a game** does the same by hand.
 - **Satellite** on a Cities or Capitals tab quizzes that place on the same globe; only misses and guesses go into the reviews.
 

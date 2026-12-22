@@ -103,6 +103,7 @@ function loadBundle(k) {
       b.id.forEach((id, j) => D.arcs[id] = decodeArc(b.arcs[j], b.lv[j]));
       for (const code in b.r) { const c = D.byCode[code]; b.r[code].forEach((polys, j) => { if (c.regions[j]) c.regions[j].polys = polys; }); }
       D.fineVer++;
+      if (ST.bundleReady) ST.bundleReady(k);
     }).catch(e => { delete D.bundles[k]; throw e; });
   }
   return D.bundles[k];
@@ -292,7 +293,9 @@ function itemsOf(v, set) {
   if (set === 'cities') {
     const src = v.lvl === 3 ? v.region.cities : v.country.cities;
     const m = v.lvl === 3 ? Math.max(0.3, (v.box[3] - v.box[1]) * 0.15) : 0.5;
-    return src.filter(c => inViewLp(v, c.lp, m)).slice(0, countFor(set));
+    // places added from MapTap always join in, on top of the chosen number of biggest cities
+    const seen = src.filter(c => inViewLp(v, c.lp, m));
+    return seen.filter(c => !c.sid).slice(0, countFor(set)).concat(seen.filter(c => c.sid));
   }
   return [];
 }

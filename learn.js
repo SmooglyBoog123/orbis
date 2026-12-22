@@ -81,7 +81,18 @@ const mtKey = { get: () => { try { return localStorage.getItem('orbis.maptap.key
 
 // ============================================================ matching MapTap places to Orbis places
 const r3 = v => Math.round(v * 1000) / 1000;
-function cityId(c) { return 'o:' + norm(c.name) + ':' + c.lat.toFixed(1) + ':' + c.lon.toFixed(1); }
+function cityId(c) { return c.sid || 'o:' + norm(c.name) + ':' + c.lat.toFixed(1) + ':' + c.lon.toFixed(1); }
+// Same place under a slightly different name? The closer the two spots, the looser the check
+// ("New York City" = "New York", but Newgrange stays itself).
+function sameName(n, c, km) {
+  for (const a of [c.name, ...c.alts]) {
+    const m = norm(a);
+    if (m === n) return true;
+    if (km < 15 && Math.min(m.length, n.length) >= 4 && (m.includes(n) || n.includes(m))) return true;
+    if (km < 10 && Math.min(m.length, n.length) >= 5 && lev(m, n) <= 2) return true;
+  }
+  return false;
+}
 let cityGrid = null;
 function gridOf() {
   if (cityGrid) return cityGrid;
@@ -96,13 +107,14 @@ function matchCity(name, lat, lon) {
     const lo = Math.floor(lon) + j, a = g.get((Math.floor(lat) + i) + ':' + (lo > 179 ? lo - 360 : lo < -180 ? lo + 360 : lo));
     if (a) for (const c of a) {
       const km = kmBetween([c.lon, c.lat], [lon, lat]);
-      if (km < bd && (norm(c.name) === n || c.alts.some(x => norm(x) === n))) { bd = km; best = c; }
+      if (km < bd && sameName(n, c, km)) { bd = km; best = c; }
     }
   }
   return best;
 }
 function idFor(name, lat, lon) { const c = matchCity(name, lat, lon); return c ? cityId(c) : 'm:' + norm(name); }
 function cityLabel(c) {
+  if (c.sid) return { n: c.name, c: c.sub };
   const co = D.countries[c.country];
   const big = ['USA', 'CAN', 'AUS', 'BRA', 'IND', 'CHN', 'RUS', 'MEX', 'ARG', 'IDN', 'PAK'].includes(co.code) && c.region && norm(c.region.name) !== norm(c.name);
   return { n: c.name, c: (big ? c.region.name + ', ' : '') + co.name };
@@ -110,6 +122,55 @@ function cityLabel(c) {
 // "Concord, New Hampshire, USA" → name "Concord", rest "New Hampshire, USA"
 function splitPlace(p, country) { const i = p.indexOf(','); return i < 0 ? { n: p, c: country || '' } : { n: p.slice(0, i).trim(), c: p.slice(i + 1).trim() }; }
 function newCard(id, src) { return L.cards[id] || (L.cards[id] = { n: src.n, c: src.c, a: src.a, o: src.o }); }
+
+// ============================================================ places from MapTap that Orbis did not have
+// They join the same lists as the built-in places, so the map, search and every quiz treat them alike.
+function addExtras() {
+  let added = 0;
+  const have = new Set(D.cities.filter(c => c.sid).map(c => c.sid));
+  for (const id of Object.keys(L.mt)) {
+    if (!id.startsWith('m:') || have.has(id)) continue;
+    const m = L.mt[id], twin = matchCity(m.n, m.a, m.o);
+    if (twin) { joinIds(id, cityId(twin)); continue; }
+    let co = m.k ? D.byCode[m.k] : null;
+    if (!co) { co = countryOf(id, m.a, m.o) || nearestCity(m.a, m.o, 300, c => D.countries[c.country]); if (!co) continue; m.k = co.code; }
+    const c = { i: D.cities.length, kind: 'city', sid: id, name: m.n, sub: m.c, lon: m.o, lat: m.a, lp: [m.o, m.a], pop: 0, rank: 6, flags: 0, country: co.i, region: null, alts: [] };
+    D.cities.push(c); co.cities.push(c); placeRegion(c);
+    added++;
+    // keep the lookups in step instead of rebuilding them for every place
+    if (cityById) cityById.set(id, c);
+    const gk = Math.floor(c.lat) + ':' + Math.floor(c.lon), g = gridOf(); if (!g.has(gk)) g.set(gk, []); if (!g.get(gk).includes(c)) g.get(gk).push(c);
+  }
+  if (added) searchIndex = null;
+  return added;
+}
+// Saved under its own id before the matching knew it was a built-in place: move the progress across.
+function joinIds(from, to) {
+  const a = L.mt[from], b = L.mt[to], x = L.cards[from], y = L.cards[to];
+  if (a && (!b || a.t > b.t)) L.mt[to] = { ...a, p: (a.p || 1) + (b ? b.p || 1 : 0) };
+  if (x && (!y || (x.r || 0) > (y.r || 0))) L.cards[to] = x;
+  delete L.mt[from]; delete L.cards[from];
+}
+function nearestCity(lat, lon, max, get) {
+  let best = null, bd = max;
+  for (const c of D.cities) { if (Math.abs(c.lat - lat) * 111 > bd) continue; const km = kmBetween([c.lon, c.lat], [lon, lat]); if (km < bd) { const v = get(c); if (v) { bd = km; best = v; } } }
+  return best;
+}
+// The state or region is only known once that continent's detailed borders are loaded.
+function placeRegion(c) {
+  const rs = D.countries[c.country].regions;
+  if (c.region || !rs.length || !rs.every(r => r.polys)) return;
+  setCull(null);
+  const near = d => rs.find(r => Math.abs(wrap(c.lon - (r.box[0] + r.box[2]) / 2)) < (r.box[2] - r.box[0]) / 2 + 1 && Math.abs(c.lat - (r.box[1] + r.box[3]) / 2) < (r.box[3] - r.box[1]) / 2 + 1 && d3.geoContains(geomOf(r, 6), d));
+  c.region = near([c.lon, c.lat]) || nearestCity(c.lat, c.lon, 300, k => k !== c && k.country === c.country ? k.region : null);
+  if (c.region) c.region.cities.push(c);
+}
+ST.bundleReady = k => { for (const c of D.cities) if (c.sid && D.countries[c.country].bc === k) placeRegion(c); };
+// after a sync: add what is new and refresh what is on screen
+function showExtras() {
+  if (!addExtras() || !S.view || Q.on || ST.on) return;
+  if (S.view.lvl >= 2 && S.set === 'cities') { refreshItems(); renderSheet(); rebuild(); }
+}
 
 // ============================================================ MapTap sync (official API, read-only)
 const MT = { busy: false, err: '' };
@@ -132,7 +193,7 @@ async function mtSync(force) {
     const j = await mtFetch(q);
     const got = applyPlaces(j.places || [], first, t);
     if (j.player && j.player.nickname) L.nick = j.player.nickname;
-    L.sync = t; saveL();
+    L.sync = t; showExtras(); saveL();
     MT.last = got;
     return got;
   } catch (e) { MT.err = e instanceof TypeError ? 'Offline' : e.message; return false; }

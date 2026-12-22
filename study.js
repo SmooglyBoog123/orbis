@@ -346,10 +346,10 @@ $('#bkFile').addEventListener('change', async e => {
     const j = JSON.parse(await f.text());
     if (j.app !== 'orbis' || !j.learn || typeof j.learn.cards !== 'object') throw 0;
     for (const k in L) delete L[k];
-    Object.assign(L, { cards: {}, mt: {}, log: {}, min: 20, sec: 14 }, j.learn); migrateL(); saveL();
+    Object.assign(L, { cards: {}, mt: {}, log: {}, min: 20, sec: 14 }, j.learn); migrateL(); showExtras(); saveL();
     if (j.quiz) { store.s.best = j.quiz.best || {}; store.s.hist = j.quiz.hist || []; store.save(); }
     renderToday(); renderSheet(); toast('Backup restored');
   } catch (x) { toast('That file isn’t an Orbis backup'); }
 });
 
-(async () => { while (!D.placesReady) await new Promise(r => setTimeout(r, 60)); await D.placesReady; ST.renderChip(); autoSync(); })();
+(async () => { while (!D.placesReady) await new Promise(r => setTimeout(r, 60)); await D.placesReady; showExtras(); saveL(); ST.renderChip(); autoSync(); })();
