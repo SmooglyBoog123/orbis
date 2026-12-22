@@ -263,6 +263,8 @@ body.sat { background: #090f1a; --glass: rgba(255, 255, 255, .94); }
 .td input:focus, .td textarea:focus { box-shadow: inset 0 0 0 2px var(--accent); }
 .td input.ok { box-shadow: inset 0 0 0 2px #2fbf63; }
 .mtrow input { flex: 1; }
+#mtLast { margin: 10px 2px 0; font-size: 14px; line-height: 1.4; color: var(--ink2); }
+#mtLast:empty { display: none; }
 .tdstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .tdstats div { border-radius: 14px; background: rgba(23, 39, 29, .045); padding: 12px 8px; text-align: center; }
 .tdstats b { display: block; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }

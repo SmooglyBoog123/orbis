@@ -249,6 +249,8 @@ function renderMt() {
   $('#mtWho').textContent = L.nick || 'MapTap';
   $('#mtState').textContent = MT.busy ? 'Syncing…' : MT.err ? MT.err : L.sync ? 'Synced ' + agoText(L.sync) : '';
   $('#mtState').classList.toggle('bad', !MT.busy && !!MT.err);
+  const last = Object.values(L.mt).filter(m => m.t && m.z != null).sort((a, b) => b.t - a.t).slice(0, 6);
+  $('#mtLast').textContent = last.length ? 'Latest: ' + last.map(m => m.n + ' ' + Math.round(m.z)).join(', ') : '';
 }
 async function runSync(force) {
   const p = mtSync(force); renderMt();

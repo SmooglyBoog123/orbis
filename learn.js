@@ -220,16 +220,44 @@ async function mtSync(force) {
   try {
     await D.placesReady;
     const t = Date.now(), first = !L.sync;
-    // an hour of overlap so nothing falls between two syncs; repeats are ignored
-    const q = first ? 'me/places?limit=1000' : 'me/places?limit=1000&since=' + encodeURIComponent(new Date(L.sync - 36e5).toISOString());
+    // look back two weeks every time: MapTap may list a daily game late or without a time of day. Repeats are ignored
+    const q = first ? 'me/places?limit=1000' : 'me/places?limit=1000&since=' + encodeURIComponent(new Date(L.sync - 14 * DAY).toISOString());
     const j = await mtFetch(q);
     const got = applyPlaces(j.places || [], first, t);
     if (j.player && j.player.nickname) L.nick = j.player.nickname;
+    for (const day of [dayKey(t), dayKey(t - DAY)]) got.places += await syncDaily(day);
     L.sync = t; showExtras(); saveL();
     MT.last = got;
     return got;
   } catch (e) { MT.err = e instanceof TypeError ? 'Offline' : e.message; return false; }
   finally { MT.busy = false; }
+}
+// Second route for the daily game itself, in case the places list does not have it yet.
+// The reply's exact field names are not documented, so several likely ones are accepted; anything odd is skipped.
+async function syncDaily(day) {
+  if (!L.nick) return 0;
+  const num = (...v) => { for (const x of v) { const n = typeof x === 'string' ? parseFloat(x) : x; if (typeof n === 'number' && isFinite(n)) return n; } return null; };
+  const spot = o => o && typeof o === 'object' ? [num(o.lat, o.latitude), num(o.lng, o.lon, o.longitude)] : [null, null];
+  let n = 0;
+  try {
+    const j = await mtFetch('score?nickname=' + encodeURIComponent(L.nick) + '&day=' + day);
+    const rounds = [j, j.game, j.daily, j.score, j.result].map(x => x && x.rounds).find(Array.isArray) || [];
+    for (const r of rounds) {
+      const o = [r.place, r.location, r.target, r.answer, r.city].find(x => x && typeof x === 'object');
+      const name = [r.place, r.cityName, r.name, r.location, r.city, o && o.name, o && o.place].find(x => typeof x === 'string' && x);
+      const score = num(r.score, r.points);
+      if (!name || score == null || score > 100) continue;
+      let [lat, lng] = spot(o);
+      if (lat == null) { lat = num(r.cityLat, r.placeLat, r.targetLat, r.lat); lng = num(r.cityLng, r.placeLng, r.targetLng, r.lng); }
+      if (lat == null || lng == null) { const q = await mtFetch('location?name=' + encodeURIComponent(name)); [lat, lng] = spot(q); if (lat == null) [lat, lng] = spot(q.location || q.place); }
+      if (lat == null || lng == null) continue;
+      const id = idFor(name, lat, lng), old = L.mt[id];
+      if (old && old.t >= dayStart(Date.parse(day + 'T12:00'))) continue;       // the places list already had it
+      const p = old ? old.p || 1 : 0;
+      n += applyPlaces([{ place: name, lat, lng, plays: p + 1, averageScore: ((old ? old.v * p : 0) + score) / (p + 1), lastScore: score, lastPlayed: new Date().toISOString() }], false, Date.now()).places;
+    }
+  } catch (e) { /* no game that day, or a reply this does not understand: the places list is still the main route */ }
+  return n;
 }
 // Turn MapTap results into learning evidence. A place you just played counts as a review.
 function applyPlaces(list, first, t) {
