@@ -239,6 +239,22 @@ async function mtSync(force) {
   finally { MT.busy = false; }
 }
 function num(...v) { for (const x of v) { const n = typeof x === 'string' ? parseFloat(x) : x; if (typeof n === 'number' && isFinite(n)) return n; } return null; }
+function spot(o) { return o && typeof o === 'object' ? [num(o.lat, o.latitude), num(o.lng, o.lon, o.longitude)] : [null, null]; }
+// Where you tapped in a daily round (field names are not documented), kept with the place it belongs to.
+function noteTaps(day, rounds) {
+  const byName = new Map(Object.keys(L.mt).map(id => [norm(L.mt[id].n + L.mt[id].c), id]));
+  for (const r of rounds) {
+    const name = [r.place, r.cityName, r.name, r.place && r.place.name].find(x => typeof x === 'string' && x), m = name && L.mt[byName.get(norm(name))];
+    if (!m || (m.gd && m.gd > day)) continue;
+    let [lat, lng] = [r.guess, r.guessLocation, r.tap, r.user, r.guessed].map(spot).find(x => x[0] != null && x[1] != null) || [num(r.guessLat, r.userLat, r.tapLat), num(r.guessLng, r.userLng, r.tapLng, r.guessLon)];
+    const said = num(r.distance, r.distanceKm, r.km), real = lat == null || lng == null ? null : kmBetween([lng, lat], [m.o, m.a]);
+    // believe the spot only if it is as far off as MapTap says
+    const ok = real != null && (said == null || Math.abs(real - said) <= Math.max(30, said * 0.1));
+    if (!ok && said == null) continue;
+    m.gd = day; m.gk = Math.round(ok ? real : said);
+    if (ok) m.gs = [Math.round(lng * 100) / 100, Math.round(lat * 100) / 100]; else delete m.gs;
+  }
+}
 function roundsOf(j) { return [j, j.game, j.daily, j.score, j.result].map(x => x && x.rounds).find(Array.isArray) || []; }
 // Keep a day's MapTap total and its big misses for the stats page.
 function noteDaily(day, j, rounds) {
@@ -246,7 +262,8 @@ function noteDaily(day, j, rounds) {
   let s = num(j.score, j.finalScore, j.total, j.totalScore, g.score, g.finalScore, g.total);
   if (s == null && rounds.length === 5) { const p = rounds.map(r => num(r.score, r.points)); if (p.every(x => x != null)) s = p.reduce((a, x, i) => a + x * W[i], 0); }
   if (s == null || s < 0 || s > 1000) return false;
-  L.daily[day] = [Math.round(s), rounds.filter(r => { const km = num(r.distance, r.distanceKm, r.km); return km != null ? km > 1000 : num(r.score, r.points) < 81; }).length];
+  L.daily[day] = [Math.round(s), rounds.filter(r => { const km = num(r.distance, r.distanceKm, r.km); return km != null ? km > 1000 : num(r.score, r.points) < 81; }).length, 1];
+  noteTaps(day, rounds);
   return true;
 }
 // Fill in past daily scores once, slowly (MapTap allows 60 requests a minute), newest first, up to 120 days.
@@ -258,12 +275,14 @@ async function fillDaily() {
   try {
     for (let i = 2; i <= 120 && empty < 12; i++) {
       const day = dayKey(addDays(Date.now(), -i) + DAY / 2);
-      if (L.daily[day] !== undefined) { empty = L.daily[day] ? 0 : empty + 1; continue; }
+      // recent days saved before taps were kept (no third value) are read once more
+      const had = L.daily[day];
+      if (had !== undefined && !(had && had.length < 3 && i <= 35)) { empty = L.daily[day] ? 0 : empty + 1; continue; }
       if (document.visibilityState !== 'visible') break;
       let ok = false;
       try { const j = await mtFetch('score?nickname=' + encodeURIComponent(L.nick) + '&day=' + day); ok = noteDaily(day, j, roundsOf(j)); }
       catch (e) { if (!/MapTap error 4/.test(e.message)) break; }     // offline or busy: carry on next time
-      if (ok) empty = 0; else { empty++; L.daily[day] = 0; }
+      if (ok) empty = 0; else if (had) L.daily[day] = [had[0], had[1], 0]; else { empty++; L.daily[day] = 0; }
       if (i % 10 === 0) saveL();
       await new Promise(r => setTimeout(r, 1300));
     }
@@ -273,7 +292,6 @@ async function fillDaily() {
 // The reply's exact field names are not documented, so several likely ones are accepted; anything odd is skipped.
 async function syncDaily(day) {
   if (!L.nick) return 0;
-  const spot = o => o && typeof o === 'object' ? [num(o.lat, o.latitude), num(o.lng, o.lon, o.longitude)] : [null, null];
   let n = 0;
   try {
     const j = await mtFetch('score?nickname=' + encodeURIComponent(L.nick) + '&day=' + day);
@@ -293,6 +311,7 @@ async function syncDaily(day) {
       const p = old ? old.p || 1 : 0;
       n += applyPlaces([{ place: name, lat, lng, plays: p + 1, averageScore: ((old ? old.v * p : 0) + score) / (p + 1), lastScore: score, lastPlayed: new Date().toISOString() }], false, Date.now()).places;
     }
+    noteTaps(day, rounds);        // again, now that places new to Orbis exist
   } catch (e) { /* no game that day, or a reply this does not understand: the places list is still the main route */ }
   return n;
 }
@@ -304,7 +323,7 @@ function applyPlaces(list, first, t) {
     const id = idFor(p.place, p.lat, p.lng), nm = splitPlace(p.place, p.country);
     const played = p.lastPlayed ? Date.parse(p.lastPlayed) : 0, old = L.mt[id];
     const m = L.mt[id] = { n: nm.n, c: nm.c, a: r3(p.lat), o: r3(p.lng), p: p.plays || 1, v: p.averageScore, z: p.lastScore == null ? null : p.lastScore, t: played || 0, ct: old && old.ct !== undefined ? old.ct : contOfId(id, p.lat, p.lng) };
-    if (old) { if (old.k) m.k = old.k; if (old.pop !== undefined) m.pop = old.pop; }   // looked up once, kept
+    if (old) { if (old.k) m.k = old.k; if (old.pop !== undefined) m.pop = old.pop; if (old.gd) { m.gd = old.gd; m.gk = old.gk; if (old.gs) m.gs = old.gs; } }   // looked up once, kept
     if (old && played && old.t === played) return;
     out.places++;
     const c = L.cards[id];
@@ -312,7 +331,7 @@ function applyPlaces(list, first, t) {
       if (c && c.l && played <= c.l + 6e4) return;
       const g = gradePts(m.z);
       FSRS.rate(newCard(id, m), g, played);
-      L.cards[id].k = null;
+      L.cards[id].k = null; delete L.cards[id].g;
       if (g === 1 || g === 2) { out.missed++; L.cards[id].u = Math.min(L.cards[id].u, t); }
     } else if (first && !c && m.v >= 95) {
       // long-known place without a date: trust it, and spread the first checks over the coming weeks

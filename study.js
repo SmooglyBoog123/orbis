@@ -80,7 +80,7 @@ Object.assign(ST, {
     // In a quiz about one place you are told roughly where to look, so only misses and guesses count there.
     if (ST.mode === 'today' || g <= 2 || guess) {
       const c = newCard(x.id, p);
-      FSRS.rate(c, g, Date.now(), guess); c.k = Math.round(km);
+      FSRS.rate(c, g, Date.now(), guess); c.k = Math.round(km); c.g = ST.pin.map(v => Math.round(v * 100) / 100);
       due = c.u;
     }
     if (ST.mode === 'today' && g === 1) {
@@ -93,6 +93,28 @@ Object.assign(ST, {
     ST.shown = { km, pts, g, co, hit, due, at };
     if (navigator.vibrate) navigator.vibrate(g >= 3 ? 8 : [15, 40, 15]);
     flashHud(g >= 3 ? 'ok' : 'bad');
+    ST.bar(); ST.showBoth();
+  },
+  // ---- looking back at misses (from the stats page): same globe and markers, nothing is scored
+  startReview(list, i, back) {
+    closeOpts(); hideCallout(); S.sel = null; markRow(); stopMotion();
+    Object.assign(ST, { on: true, mode: 'review', q: list, i: i - 1, back, view: S.view, set: S.set, home: null });
+    document.body.classList.add('sat');
+    S.globe = true; S.live = false; S.moving = false; S.scene = null;
+    for (const s of ['#back', '#searchBtn', '#todayBtn']) $(s).classList.add('hidden');
+    $('#hud').classList.remove('hidden'); tapbar.classList.remove('hidden');
+    setSheet('hidden');
+    S.cam = globeCam(list[i].at[0], clamp(list[i].at[1], -60, 60));
+    ST.nextMiss();
+  },
+  nextMiss() {
+    if (++ST.i >= ST.q.length) { ST.quit(true); return; }
+    const m = ST.q[ST.i], pr = $('#prompt');
+    ST.cur = { n: m.name, c: m.sub }; ST.pin = m.tap;
+    pr.className = 'prompt'; pr.textContent = m.name; pr.appendChild(Object.assign(document.createElement('small'), { textContent: m.sub }));
+    $('#qcount').textContent = (ST.i + 1) + '/' + ST.q.length; $('#qtime').textContent = m.date;
+    $('#qprog').style.width = ((ST.i + 1) / ST.q.length * 100) + '%';
+    ST.shown = { km: m.km, pts: m.pts, co: countryOf(m.id, m.at[1], m.at[0]), hit: m.tap ? countryAt(m.tap[0], m.tap[1]) : null, due: null, at: m.at };
     ST.bar(); ST.showBoth();
   },
   // turn and zoom the globe so the guess and the real place are both in view
@@ -109,7 +131,16 @@ Object.assign(ST, {
     const s = ST.shown;
     $('#tbAsk').classList.toggle('hidden', !!s); $('#tbShow').classList.toggle('hidden', !s);
     for (const b of ['#tbGuess', '#tbSure']) $(b).classList.toggle('off', !ST.pin);
+    $('#tbMap').classList.toggle('hidden', ST.mode !== 'review');
+    $('#tbNext').textContent = ST.mode === 'review' && ST.i === ST.q.length - 1 ? 'Done' : 'Next';
     if (!s) return;
+    if (ST.mode === 'review') {
+      const m = ST.q[ST.i], pt = $('#tbPts');
+      $('#tbKm').textContent = m.km == null ? 'Real spot' : fmtKm(m.km) + (m.tap ? ' ' + bearing(s.at, m.tap) + ' of it' : ' off');
+      pt.textContent = Math.round(m.pts); pt.className = 'tpts ' + scoreClass(m.pts);
+      $('#tbInfo').textContent = [m.tap ? (s.hit && s.co && s.hit === s.co ? 'Right country' : s.hit ? 'You tapped ' + s.hit.name : 'You tapped the sea') : 'Tap not saved', m.src, m.misses > 1 ? 'Missed ' + m.misses + ' times' : ''].filter(Boolean).join(' · ');
+      return;
+    }
     $('#tbKm').textContent = fmtKm(s.km) + (s.km > 30 ? ' ' + bearing(s.at, ST.pin) + ' of it' : ' away');
     const pt = $('#tbPts'); pt.textContent = s.pts; pt.className = 'tpts ' + scoreClass(s.pts);
     const parts = [];
@@ -191,6 +222,7 @@ Object.assign(ST, {
     for (const s of ['#hud', '#tapbar', '#result']) $(s).classList.add('hidden');
     for (const s of ['#searchBtn', '#todayBtn']) $(s).classList.remove('hidden');
     renderSheet(); setSheet('peek'); refit();
+    if (ST.mode === 'review' && ST.back) { const b = ST.back; ST.back = null; b(); return; }
     if (!quick && ST.mode === 'today') openToday();
   },
   startSet() {
@@ -212,7 +244,8 @@ Object.assign(ST, {
 });
 $('#tbSure').addEventListener('click', () => ST.answer(false));
 $('#tbGuess').addEventListener('click', () => ST.answer(true));
-$('#tbNext').addEventListener('click', () => { stopMotion(); ST.next(); });
+$('#tbNext').addEventListener('click', () => { stopMotion(); if (ST.mode === 'review') ST.nextMiss(); else ST.next(); });
+$('#tbMap').addEventListener('click', () => { const c = ST.q[ST.i].city; ST.back = null; ST.quit(true); jumpTo(c); });
 document.addEventListener('keydown', e => { if (!ST.on || e.repeat || !(e.key === 'Enter' || e.key === ' ')) return; if (ST.shown) { e.preventDefault(); $('#tbNext').click(); } else if (ST.pin) { e.preventDefault(); ST.answer(false); } });
 
 // ============================================================ Today

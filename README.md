@@ -23,7 +23,7 @@ Phone geography quizzes from the globe down to cities. Plain HTML/CSS/JS for Git
 - `index.html`, `style.css`, `app.js` – the app (sections listed at the top of app.js).
 - `sat.js` – satellite globe (WebGL) using NASA Blue Marble tiles from NASA EOSDIS GIBS (public domain), kept offline once seen.
 - `learn.js` – scheduler, MapTap sync, choosing what to study. `study.js` – Today, tap practice, backup screens.
-- `stats.js` – stats page (chart button in the sheet). History it needs is recorded in learn.js: `ans` (first tries), `snap` (places known per day), `daily` (MapTap scores, filled back up to 120 days from the API).
+- `stats.js` – stats page (chart button in the sheet). History it needs is recorded in learn.js: `ans` (first tries), `snap` (places known per day), `daily` (MapTap scores, filled back up to 120 days from the API). Worst misses open a step-through on the satellite globe (`ST.startReview` in study.js). Tap spots: `g` on a card (Orbis taps) and `gs`/`gk`/`gd` on a MapTap entry (daily games only, checked against MapTap's own distance).
 - `lib/d3.min.js` – d3 v7 (projection/drawing maths only).
 - `data/world.json` – all countries + coarse borders; `data/places.json` – regions and 7,342 places; `data/c0..c5.json` – full-detail borders per continent (Africa, Asia, Europe, North America, Oceania, South America), loaded when first opened.
 - `sw.js` – offline cache. **Raise `VERSION` after changing any file.**

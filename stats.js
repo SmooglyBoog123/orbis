@@ -21,10 +21,17 @@ function placeResults() {
     const c = L.cards[id], m = L.mt[id];
     const own = c && c.k != null && (!m || c.l >= (m.t || 0));
     if (!own && !m) continue;
-    out.push({ city, co: D.countries[city.country], pts: own ? ptsFor(c.k) : m.z != null ? m.z : m.v, km: own ? c.k : null, t: own ? c.l : m.t || 0, known: !!(c && c.s >= 21 && c.q >= 2) });
+    out.push({ city, co: D.countries[city.country], pts: own ? ptsFor(c.k) : m.z != null ? m.z : m.v, km: own ? c.k : null, t: own ? c.l : m.t || 0, own, misses: c ? c.x || 0 : 0, ...(own ? { tap: c.g || null } : tapOf(m)), id, known: !!(c && c.s >= 21 && c.q >= 2) });
   }
   return out;
 }
+// The daily-game tap, if it belongs to the result being shown (a later practice round has no tap).
+function tapOf(m) {
+  if (!m.gd || !m.t || Math.abs(m.t - dayTime(m.gd)) > 1.6 * DAY) return { tap: null, day: null };
+  return { tap: m.gs || null, km: m.gk, day: m.gd };
+}
+// MapTap may give a day without a time (midnight UTC); read that as the day itself
+function missDate(p) { return p.day ? shortDate(dayTime(p.day)) : p.t % DAY === 0 ? new Date(p.t).toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'UTC' }) : shortDate(p.t); }
 function inScope(co, v) { return v.lvl === 0 || (v.lvl === 1 ? co.cont === v.cont.i : co === v.country); }
 function mapTapStats() {
   const t = dayStart(Date.now()), days = Object.keys(L.daily).filter(k => L.daily[k]).sort();
@@ -177,12 +184,19 @@ function renderStats() {
   const bad = mine.filter(p => p.pts < 95 && p.t > Date.now() - SPAN * DAY).sort((a, b) => a.pts - b.pts).slice(0, v.lvl === 2 ? 10 : 5);
   if (bad.length) {
     const c = card('Worst misses');
-    for (const p of bad) {
-      const b = el('button', 'smiss'), t = el('span'); t.append(el('b', '', p.city.name), el('small', '', cityLabel(p.city).c));
-      b.append(t, el('span', 'sval', p.km != null ? fmtKm(p.km) + ' off' : Math.round(p.pts) + ' in MapTap'));
-      b.addEventListener('click', () => { closeStats(); if (!$('#today').classList.contains('hidden')) closeToday(); jumpTo(p.city); });
+    const list = bad.map(p => ({ id: p.id, city: p.city, name: p.city.name, sub: cityLabel(p.city).c, at: [p.city.lon, p.city.lat], tap: p.tap, km: p.km, pts: p.pts, misses: p.misses, src: p.own ? 'Orbis' : 'MapTap', date: missDate(p) }));
+    list.forEach((p, i) => {
+      const b = el('button', 'smiss'), t = el('span'), r = el('span', 'sval');
+      t.append(el('b', '', p.name), el('small', '', p.sub + (p.misses > 1 ? ' · missed ' + p.misses + ' times' : '')));
+      r.append(el('b', '', p.km != null ? fmtKm(p.km) + ' off' : Math.round(p.pts) + ' points'), el('small', '', p.date + ' · ' + p.src));
+      b.append(t, r);
+      b.addEventListener('click', () => {
+        const wasToday = !$('#today').classList.contains('hidden'), top = $('#stBody').scrollTop;
+        $('#today').classList.add('hidden'); closeStats();
+        ST.startReview(list, i, () => { if (wasToday) { $('#today').classList.remove('hidden'); renderToday(); } $('#history').classList.remove('hidden'); renderStats(); $('#stBody').scrollTop = top; });
+      });
       c.append(b);
-    }
+    });
     box.append(c);
   }
   if (v.lvl === 2) { const b = el('button', 'btn primary wide', 'Practice ' + v.title); b.addEventListener('click', () => { closeStats(); if (!$('#today').classList.contains('hidden')) closeToday(); go(v, { set: 'cities' }); }); box.append(b); }
