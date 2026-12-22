@@ -46,13 +46,15 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 
 /* name bubble over a place */
 .callout {
-  position: fixed; left: 0; top: 0; z-index: 4; height: 36px; padding: 0 8px 0 14px; border-radius: 18px;
-  display: flex; align-items: center; gap: 2px; font-size: 15px; font-weight: 600; white-space: nowrap;
-  transform-origin: 50% 100%; animation: pop .22s var(--ease); will-change: transform;
+  /* centred between the back button and the two on the right, above where the map is framed */
+  position: fixed; left: calc(64px + (100vw - 180px) / 2); top: calc(var(--st) + 10px); z-index: 4; min-height: 44px; max-width: calc(100vw - 180px); width: max-content;
+  padding: 4px 8px 4px 16px; border-radius: 22px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 2px; font-size: 16px; font-weight: 650; line-height: 1.15; text-align: center;
+  animation: pop .22s var(--ease);
 }
-.callout::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px; margin-left: -5px; background: inherit; transform: rotate(45deg); border-radius: 2px; z-index: -1; }
-.callout svg { width: 18px; height: 18px; color: var(--ink3); }
-.callout.leaf { padding-right: 14px; }
+.callout span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.callout svg { width: 20px; height: 20px; color: var(--ink3); flex: none; }
+.callout.leaf { padding-right: 16px; }
 .callout.leaf svg { display: none; }
 .callout.bad { color: #b3261e; }
 @keyframes pop { from { opacity: 0; scale: .85; } to { opacity: 1; scale: 1; } }
@@ -151,6 +153,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .prompt { flex: 1; font-size: 21px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; text-align: center; overflow: hidden; text-overflow: ellipsis; }
 .prompt.ok { color: var(--accent); }
 .prompt.bad { color: #c0392b; }
+.prompt small.note { color: #c0392b; }
 .prompt small { display: block; font-size: 13px; font-weight: 600; color: var(--ink3); }
 .meta { display: flex; flex-direction: column; align-items: flex-end; font-size: 13px; font-weight: 600; color: var(--ink2); font-variant-numeric: tabular-nums; min-width: 46px; }
 .prog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(23, 39, 29, .06); }

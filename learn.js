@@ -134,8 +134,8 @@ function addExtras() {
     if (twin) { joinIds(id, cityId(twin)); continue; }
     let co = m.k ? D.byCode[m.k] : null;
     if (!co) { co = countryOf(id, m.a, m.o) || nearestCity(m.a, m.o, 300, c => D.countries[c.country]); if (!co) continue; m.k = co.code; }
-    const c = { i: D.cities.length, kind: 'city', sid: id, name: m.n, sub: m.c, lon: m.o, lat: m.a, lp: [m.o, m.a], pop: 0, rank: 6, flags: 0, country: co.i, region: null, alts: [] };
-    D.cities.push(c); co.cities.push(c); placeRegion(c);
+    const c = { i: D.cities.length, kind: 'city', sid: id, name: m.n, sub: m.c, lon: m.o, lat: m.a, lp: [m.o, m.a], pop: m.pop || 0, rank: 6, flags: 0, country: co.i, region: null, alts: [] };
+    D.cities.push(c); co.cities.push(c); byPop(co.cities); placeRegion(c);
     added++;
     // keep the lookups in step instead of rebuilding them for every place
     if (cityById) cityById.set(id, c);
@@ -163,13 +163,45 @@ function placeRegion(c) {
   setCull(null);
   const near = d => rs.find(r => Math.abs(wrap(c.lon - (r.box[0] + r.box[2]) / 2)) < (r.box[2] - r.box[0]) / 2 + 1 && Math.abs(c.lat - (r.box[1] + r.box[3]) / 2) < (r.box[3] - r.box[1]) / 2 + 1 && d3.geoContains(geomOf(r, 6), d));
   c.region = near([c.lon, c.lat]) || nearestCity(c.lat, c.lon, 300, k => k !== c && k.country === c.country ? k.region : null);
-  if (c.region) c.region.cities.push(c);
+  if (c.region) { c.region.cities.push(c); byPop(c.region.cities); }
 }
 ST.bundleReady = k => { for (const c of D.cities) if (c.sid && D.countries[c.country].bc === k) placeRegion(c); };
+// city lists run biggest first; that order decides the top 10, 25 and 50
+function byPop(list) { list.sort((a, b) => b.pop - a.pop); }
+// MapTap does not send population, so look each added place up once (Open-Meteo place search, GeoNames data).
+let popBusy = false;
+async function fillPop() {
+  if (popBusy) return;
+  popBusy = true;
+  let found = 0;
+  try {
+    for (const c of D.cities.filter(x => x.sid && L.mt[x.sid] && L.mt[x.sid].pop === undefined)) {
+      const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=20&format=json&name=' + encodeURIComponent(c.name), { referrerPolicy: 'no-referrer' });
+      if (!r.ok) break;
+      const n = norm(c.name);
+      let best = null, bd = 20;
+      for (const x of (await r.json()).results || []) {
+        if (!x.population || !String(x.feature_code).startsWith('PPL')) continue;
+        const km = kmBetween([x.longitude, x.latitude], [c.lon, c.lat]);
+        if (km < bd && sameName(n, { name: x.name, alts: [] }, km)) { bd = km; best = x; }
+      }
+      const m = L.mt[c.sid]; if (!m) continue;
+      m.pop = best ? best.population : 0;       // 0 = no figure known (ruins, battlefields): stays last
+      if (m.pop) { c.pop = m.pop; byPop(D.countries[c.country].cities); if (c.region) byPop(c.region.cities); found++; }
+      await new Promise(ok => setTimeout(ok, 120));
+    }
+  } catch (e) { /* offline: tried again next time */ }
+  popBusy = false; saveL();
+  if (found) refreshCities();
+}
+function refreshCities() {
+  if (!S.view || Q.on || ST.on || S.view.lvl < 2 || S.set !== 'cities') return;
+  refreshItems(); renderSheet(); rebuild();
+}
 // after a sync: add what is new and refresh what is on screen
 function showExtras() {
-  if (!addExtras() || !S.view || Q.on || ST.on) return;
-  if (S.view.lvl >= 2 && S.set === 'cities') { refreshItems(); renderSheet(); rebuild(); }
+  if (addExtras()) refreshCities();
+  fillPop();
 }
 
 // ============================================================ MapTap sync (official API, read-only)
@@ -207,6 +239,7 @@ function applyPlaces(list, first, t) {
     const id = idFor(p.place, p.lat, p.lng), nm = splitPlace(p.place, p.country);
     const played = p.lastPlayed ? Date.parse(p.lastPlayed) : 0, old = L.mt[id];
     const m = L.mt[id] = { n: nm.n, c: nm.c, a: r3(p.lat), o: r3(p.lng), p: p.plays || 1, v: p.averageScore, z: p.lastScore == null ? null : p.lastScore, t: played || 0, ct: old && old.ct !== undefined ? old.ct : contOfId(id, p.lat, p.lng) };
+    if (old) { if (old.k) m.k = old.k; if (old.pop !== undefined) m.pop = old.pop; }   // looked up once, kept
     if (old && played && old.t === played) return;
     out.places++;
     const c = L.cards[id];

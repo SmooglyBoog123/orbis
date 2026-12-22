@@ -293,9 +293,8 @@ function itemsOf(v, set) {
   if (set === 'cities') {
     const src = v.lvl === 3 ? v.region.cities : v.country.cities;
     const m = v.lvl === 3 ? Math.max(0.3, (v.box[3] - v.box[1]) * 0.15) : 0.5;
-    // places added from MapTap always join in, on top of the chosen number of biggest cities
-    const seen = src.filter(c => inViewLp(v, c.lp, m));
-    return seen.filter(c => !c.sid).slice(0, countFor(set)).concat(seen.filter(c => c.sid));
+    // biggest first; places added from MapTap are ranked by population too (see fillPop in learn.js)
+    return src.filter(c => inViewLp(v, c.lp, m)).slice(0, countFor(set));
   }
   return [];
 }
@@ -642,7 +641,6 @@ function frame(t) {
     else S.fast = 0;
     S.learned = S.boost;
   }
-  placeCallout();
   if (Q.on && (Q.mode === 'type' || Q.blink)) more = true;
   if (S.flashUntil && t < S.flashUntil) more = true;
   if (more) request();
@@ -759,7 +757,8 @@ function drawMarks(part, t, T) {
     const f = d.f, st = Q.on ? Q.state.get(f) : undefined;
     const isCur = Q.on && Q.mode === 'type' && Q.cur === f;
     if (hideDots && st === undefined && !isCur) continue;
-    const cap = f.flags & 1, r = cap ? 5.5 : 4.5;
+    const picked = !Q.on && S.sel === f, cap = f.flags & 1, r = (cap ? 5.5 : 4.5) + (picked ? 2 : 0);
+    if (picked) { c.beginPath(); c.arc(x, y, r + 5, 0, 7); c.fillStyle = 'rgba(243,207,87,.45)'; c.fill(); }
     if (isCur) {
       const a = 0.5 + 0.5 * Math.sin(t / 220);
       c.beginPath(); c.arc(x, y, 11 + a * 5, 0, 7); c.fillStyle = `rgba(243,207,87,${0.35 + a * 0.25})`; c.fill();
@@ -887,7 +886,7 @@ canvas.addEventListener('pointermove', e => {
   }
   if (ptrs.size !== 1 || G.pinch) return;
   const p = pt(e);
-  if (!G.moved && Math.hypot(p.x - G.x0, p.y - G.y0) > 7) { G.moved = true; G.last = p; hideCalloutSoft(); }
+  if (!G.moved && Math.hypot(p.x - G.x0, p.y - G.y0) > 7) { G.moved = true; G.last = p; }
   if (G.moved) {
     panBy(p.x - G.last.x, p.y - G.last.y);
     G.last = p;
@@ -1055,27 +1054,22 @@ function screenOf(f) {
 // ============================================================ explore UI
 const callout = $('#callout');
 function showCallout(f, at, bad) {
-  S.callout = { f, at, bad };
+  S.callout = { f };
   callout.firstElementChild.textContent = f.name;
   callout.classList.toggle('leaf', !canEnter(f) || Q.on);
   callout.classList.toggle('bad', !!bad);
   callout.classList.remove('hidden');
-  callout.style.animation = 'none'; S.callout.w = callout.offsetWidth; callout.style.animation = '';
-  placeCallout();
+  callout.style.animation = 'none'; void callout.offsetWidth; callout.style.animation = '';
 }
 function hideCallout() { S.callout = null; callout.classList.add('hidden'); }
-function hideCalloutSoft() { if (!Q.on) { /* keep while panning; it follows the place */ } }
-function placeCallout() {
-  const co = S.callout; if (!co) return;
-  let p = screenOf(co.f);
-  const r = availRect();
-  if (!p || p[0] < 0 || p[0] > S.W || p[1] < r.y || p[1] > S.H - 10) p = co.at ? [co.at[0], co.at[1]] : null;
-  if (!p) { callout.style.opacity = 0; return; }
-  callout.style.opacity = 1;
-  const w = co.w || 100;   // measured once when shown, so moving the map never forces a page layout
-  const x = clamp(p[0] - w / 2, 8, S.W - w - 8), y = p[1] - 50;
-  callout.style.transform = `translate(${x}px,${Math.max(r.y - 6, y)}px)`;
+// In a quiz the question owns the top of the screen, so names show as a small line under it.
+let noteT = 0;
+function quizNote(text) {
+  const pr = $('#prompt'); clearNote();
+  const s = document.createElement('small'); s.className = 'note'; s.textContent = text; pr.appendChild(s);
+  noteT = setTimeout(clearNote, 1600);
 }
+function clearNote() { clearTimeout(noteT); const s = document.querySelector('#prompt .note'); if (s) s.remove(); }
 callout.addEventListener('click', () => { if (!Q.on && S.callout && canEnter(S.callout.f)) go(viewOf(S.callout.f)); });
 
 function onTap(x, y) {
@@ -1465,7 +1459,7 @@ function miss(tapped, at) {
     Q.state.set(f, 3); Q.missed.push(f);
     Q.blink = { f, until: now() + 1100 };
     if (Q.mode === 'type') { const pr = $('#prompt'); pr.className = 'prompt bad'; pr.textContent = f.name; Q.lock = true; setTimeout(() => { Q.lock = false; nextItem(); }, 1300); }
-    else { showCallout(f, null, true); setTimeout(() => { if (S.callout && S.callout.f === f) hideCallout(); }, 1400); nextItem(); }
+    else { nextItem(); if (Q.cur) quizNote('Missed ' + f.name); }
   }
   request();
 }
@@ -1483,10 +1477,9 @@ function quizTap(x, y) {
   const f = hitAt(x, y);
   if (!f) return;
   if (f === Q.cur) { hideCallout(); good(); return; }
-  if (Q.state.has(f)) { showCallout(f, [x, y]); setTimeout(() => { if (S.callout && S.callout.f === f) hideCallout(); }, 900); return; }
+  if (Q.state.has(f)) { quizNote('That is ' + f.name); return; }
   S.flash = { f }; S.flashUntil = now() + 650;
-  showCallout(f, [x, y], true);
-  setTimeout(() => { if (S.callout && S.callout.f === f) hideCallout(); }, 900);
+  quizNote('That is ' + f.name);
   miss(f);
 }
 function matches(f, text) {
