@@ -1249,7 +1249,7 @@ function renderList() {
 function markRow(f) { for (const r of $('#list').children) if (r.classList.contains('row')) r.classList.toggle('sel', r._f === f); }
 
 // ---- recent quizzes
-function openHistory() {
+function renderRecent() {
   const list = $('#histList'); list.innerHTML = '';
   const h = store.s.hist || [];
   if (!h.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'No quizzes yet'; list.appendChild(e); }
@@ -1274,10 +1274,7 @@ function openHistory() {
     row.addEventListener('click', () => { $('#history').classList.add('hidden'); go(viewFromKey(r.k), { set: r.s }); });
     list.appendChild(row);
   }
-  $('#history').classList.remove('hidden');
 }
-$('#histBtn').addEventListener('click', openHistory);
-$('#histClose').addEventListener('click', () => $('#history').classList.add('hidden'));
 function pickFromList(f) {
   setSheet('peek');
   S.sel = f; markRow(f);

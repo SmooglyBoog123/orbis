@@ -29,7 +29,7 @@
 <section id="sheet" class="sheet glass">
   <div class="grab"><i></i></div>
   <header id="sheetHead" class="sh-head">
-    <div class="sh-title"><h1 id="title">World</h1><span id="count"></span><button id="histBtn" class="iconbtn hist" aria-label="Recent quizzes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></button></div>
+    <div class="sh-title"><h1 id="title">World</h1><span id="count"></span><button id="histBtn" class="iconbtn hist" aria-label="Stats"><svg viewBox="0 0 24 24"><path d="M4 19h16M5 14l4.5-4.5 3.5 3L19 6.5"/></svg></button></div>
     <button id="todayCard" class="tcard hidden"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 12h.01"/></svg><b>Today</b><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
     <div id="sets" class="seg"></div>
     <div class="actions">
@@ -105,7 +105,7 @@
       <button id="gameBtn" class="textbtn">Type in a game</button>
     </div>
     <div class="sec">Progress</div>
-    <div class="tdstats"><div><b id="tdKnown">0</b><small>Known</small></div><div><b id="tdLearning">0</b><small>Learning</small></div><div><b id="tdMissed">0</b><small>Missed, to learn</small></div></div>
+    <button id="tdStats" class="tdstats" aria-label="Open stats"><div><b id="tdKnown">0</b><small>Known</small></div><div><b id="tdLearning">0</b><small>Learning</small></div><div><b id="tdMissed">0</b><small>Missed, to learn</small></div></button>
     <div id="tdWeek" class="tdweek"></div>
     <div class="sec">Backup</div>
     <div class="tbrow"><button id="bkSave" class="btn">Save</button><button id="bkLoad" class="btn">Restore</button></div>
@@ -124,8 +124,10 @@
 </div>
 
 <div id="history" class="overlay hidden">
-  <div class="sv-bar"><h2>Recent</h2><button id="histClose" class="textbtn">Done</button></div>
-  <div id="histList" class="sv-list"></div>
+  <div class="sv-bar"><button id="stBack" class="iconbtn hidden" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="stTitle">Stats</h2><button id="histClose" class="textbtn">Done</button></div>
+  <div class="stabs"><div id="stTabs" class="seg"><button data-t="progress">Progress</button><button data-t="recent">Recent quizzes</button></div></div>
+  <div id="stBody" class="td"></div>
+  <div id="histList" class="sv-list hidden"></div>
 </div>
 
 <div id="help" class="overlay hidden">
@@ -142,6 +144,8 @@
     <p>After you tap, choose <b>Sure</b> or <b>Guess</b>. A lucky guess comes back tomorrow. Long gaps only start once you have been sure and right on two different days.</p>
     <p>With your MapTap key connected, Orbis reads your results and weakest places. It never changes anything there. The key stays on this device.</p>
     <p><b>Satellite</b> quizzes one country or region the same way. Only misses and guesses are added to your reviews, because you already know roughly where to look.</p>
+    <h3>Stats</h3>
+    <p>The chart button next to a place name shows how you are doing there. <b>Known</b> means you should still remember it in three weeks. <b>Typical miss</b> is the middle distance of your first tries. <b>Remembered at review</b> is how often you were right on places Orbis expected you to know; about 85% means the timing is good.</p>
     <h3>Data</h3>
     <p>Satellite picture: NASA Blue Marble, from NASA EOSDIS GIBS.</p>
     <p>Borders, regions and the 7,342 places come from Natural Earth (public domain). Places you play in MapTap that are not among them are added to the map, search and quizzes, ranked by population (GeoNames, via Open-Meteo). Scores stay on this phone.</p>
@@ -154,5 +158,6 @@
 <script src="sat.js"></script>
 <script src="learn.js"></script>
 <script src="study.js"></script>
+<script src="stats.js"></script>
 </body>
 </html>

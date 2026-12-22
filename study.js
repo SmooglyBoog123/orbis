@@ -71,6 +71,12 @@ Object.assign(ST, {
     const km = kmBetween(ST.pin, at), pts = ptsFor(km), g = gradeKm(km);
     const co = countryOf(x.id, p.a, p.o), hit = countryAt(ST.pin[0], ST.pin[1]) || (km < 40 ? co : null);
     let due = null;
+    // for the stats: the first try at a place each day, noting whether it was one Orbis expected you to remember
+    const was = L.cards[x.id];
+    if (ST.mode === 'today' && !(was && was.l && dayKey(was.l) === dayKey(Date.now()))) {
+      L.ans.push([dayIndex(Date.now()), Math.round(km), (was && was.s && was.q >= 1 ? 1 : 0) + (guess ? 2 : 0) + (g >= 3 ? 4 : 0)]);
+      if (L.ans.length > 6000) L.ans.splice(0, 1000);
+    }
     // In a quiz about one place you are told roughly where to look, so only misses and guesses count there.
     if (ST.mode === 'today' || g <= 2 || guess) {
       const c = newCard(x.id, p);
@@ -81,7 +87,7 @@ Object.assign(ST, {
       const n = ST.again_[x.id] = (ST.again_[x.id] || 0) + 1;
       if (n < 3) ST.q.splice(Math.min(ST.q.length, ST.i + 4 + (Math.random() * 3 | 0)), 0, { id: x.id, src: p });
     }
-    logAnswer(pts, ms, x.isNew); saveL();
+    logAnswer(pts, ms, x.isNew); snapDay(); saveL();
     ST.sum += pts; ST.count++;
     if (g === 1 && !ST.missed.includes(p.n)) ST.missed.push(p.n);
     ST.shown = { km, pts, g, co, hit, due, at };
@@ -348,7 +354,7 @@ $('#bkFile').addEventListener('change', async e => {
     const j = JSON.parse(await f.text());
     if (j.app !== 'orbis' || !j.learn || typeof j.learn.cards !== 'object') throw 0;
     for (const k in L) delete L[k];
-    Object.assign(L, { cards: {}, mt: {}, log: {}, min: 20, sec: 14 }, j.learn); migrateL(); showExtras(); saveL();
+    Object.assign(L, { cards: {}, mt: {}, log: {}, min: 20, sec: 14 }, j.learn); historyL(); migrateL(); showExtras(); saveL();
     if (j.quiz) { store.s.best = j.quiz.best || {}; store.s.hist = j.quiz.hist || []; store.save(); }
     renderToday(); renderSheet(); toast('Backup restored');
   } catch (x) { toast('That file isn’t an Orbis backup'); }
