@@ -54,6 +54,8 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 }
 .callout span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .callout svg { width: 20px; height: 20px; color: var(--ink3); flex: none; }
+.callout b { display: block; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.callout small { display: block; font-size: 12px; font-weight: 600; color: var(--accent); }
 .callout.leaf { padding-right: 16px; }
 .callout.leaf svg { display: none; }
 .callout.bad { color: #b3261e; }
@@ -227,6 +229,16 @@ body.kb .typebar { bottom: calc(var(--kb) + 8px); }
 .btn.primary { background: var(--accent); color: #fff; }
 .btn.danger { color: #c0392b; margin-top: 10px; width: 100%; flex: none; }
 
+/* places missed in a quiz */
+.rlist { margin: 16px -4px 0; max-height: min(232px, 34vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; text-align: left; }
+.rlist::-webkit-scrollbar { display: none; }
+.rlist button { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; text-align: left; border-top: .5px solid var(--line); }
+.rlist span { flex: 0 1 auto; max-width: 62%; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rlist small { flex: 1 1 0; min-width: 0; text-align: right; font-size: 13px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rlist svg { width: 16px; height: 16px; color: var(--ink3); flex: none; }
+.rfix { margin-top: 16px; } .rfix:not(.hidden) + .rrow { margin-top: 10px; }
+#peekbar .btn { display: block; }
+
 /* full-screen panels */
 .overlay { position: fixed; inset: 0; z-index: 11; background: rgba(246, 249, 247, .96); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); display: flex; flex-direction: column; animation: fade .2s; }
 .sv-bar { display: flex; align-items: center; gap: 10px; padding: calc(var(--st) + 10px) 12px 10px 16px; border-bottom: .5px solid var(--line); }
@@ -302,7 +314,12 @@ body.sat { background: #090f1a; --glass: rgba(255, 255, 255, .94); }
 .td input:focus, .td textarea:focus { box-shadow: inset 0 0 0 2px var(--accent); }
 .td input.ok { box-shadow: inset 0 0 0 2px #2fbf63; }
 .mtrow input { flex: 1; }
-/* past-games progress, last daily game */
+/* Today: what needs attention, past-games progress, daily game */
+#setBtn { margin-right: -2px; }
+#settings, #game { background: #f6f9f7; }
+.tdask { width: 100%; display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin-top: 14px; padding: 0 12px; border-radius: 13px; background: #fff; box-shadow: 0 0 0 .5px var(--line); font-size: 16px; font-weight: 600; text-align: left; }
+.tdask svg { width: 16px; height: 16px; color: var(--ink3); }
+#mtFriends { margin: 2px 0 -8px 4px; }
 .mtlinks { display: flex; justify-content: space-between; gap: 12px; margin: 6px 2px -4px; }
 .mtpast { display: flex; align-items: center; gap: 7px; margin: 10px 2px 0; font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; }
 .mtpast i, .mtpast svg { display: none; flex: none; width: 14px; height: 14px; }

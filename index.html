@@ -69,11 +69,15 @@
   <button type="button" id="skip" class="iconbtn" aria-label="Skip"><svg viewBox="0 0 24 24"><path d="M6 6l6 6-6 6M13 6l6 6-6 6"/></svg></button>
 </form>
 
+<div id="peekbar" class="tapbar glass hidden"><button id="peekBack" class="btn primary wide">Back to results</button></div>
+
 <div id="result" class="modal hidden">
   <div class="card glass">
     <div id="rScore" class="rscore"></div>
     <div id="rMeta" class="rmeta"></div>
     <div id="rMissed" class="rmissed"></div>
+    <div id="rList" class="rlist hidden"></div>
+    <button id="rFix" class="btn primary wide rfix hidden"></button>
     <div class="rrow"><button id="rDone" class="btn">Done</button><button id="rAgain" class="btn primary">Again</button></div>
   </div>
 </div>
@@ -88,29 +92,39 @@
 </div>
 
 <div id="today" class="overlay hidden">
-  <div class="sv-bar"><h2>Today</h2><button id="todayClose" class="textbtn">Done</button></div>
+  <div class="sv-bar"><h2>Today</h2><button id="setBtn" class="iconbtn" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button><button id="todayClose" class="textbtn">Done</button></div>
   <div class="td">
     <div class="tdhero">
       <span id="tdDone" class="hidden">Done for today</span>
       <b id="tdN">0</b><small id="tdMix"></small>
       <button id="tdStart" class="btn primary">Start</button>
     </div>
-    <div class="opt"><span>Minutes a day</span><div id="tdMin" class="seg small"><button data-v="10">10</button><button data-v="20">20</button><button data-v="30">30</button></div></div>    <div class="sec">MapTap</div>
+    <button id="mtAsk" class="tdask hidden"><span></span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+    <div id="mtGame" class="mtgame hidden">
+        <div class="gmhead"><button id="gmPrev" aria-label="Earlier game"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><label class="gmday"><span id="gmDay"></span><input id="gmDate" type="date" aria-label="Choose a day"></label><button id="gmNext" aria-label="Later game"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><b id="gmTotal"></b></div>
+        <div id="gmPlaces"></div>
+      </div>
+    <button id="mtFriends" class="textbtn hidden">Add friend</button>
+    <div class="sec">Progress</div>
+    <button id="tdStats" class="tdstats" aria-label="Open stats"><div><b id="tdKnown">0</b><small>Known</small></div><div><b id="tdLearning">0</b><small>Learning</small></div><div><b id="tdMissed">0</b><small>Missed, to learn</small></div></button>
+    <div id="tdWeek" class="tdweek"></div>
+  </div>
+</div>
+
+<div id="settings" class="overlay hidden">
+  <div class="sv-bar"><h2>Settings</h2><button id="setClose" class="textbtn">Done</button></div>
+  <div class="td">
+    <div class="opt"><span>Minutes a day</span><div id="tdMin" class="seg small"><button data-v="10">10</button><button data-v="20">20</button><button data-v="30">30</button></div></div>
+    <div class="sec">MapTap</div>
     <div class="tdbox">
       <form id="mtForm" autocomplete="off"><div id="mtOff">
         <div class="mtrow"><input id="mtKey" type="password" placeholder="API key" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button class="btn primary">Connect</button></div>
         <p id="mtHint" class="bad"></p>
         <a href="https://maptap.gg/profile#settings" target="_blank" rel="noopener noreferrer">Get your key: MapTap profile, Settings, Your Data, API Key</a>
       </div></form>
-      <div id="mtOn" class="hidden"><div class="mtrow"><div><b id="mtWho"></b><small id="mtState"></small></div><button id="mtSync" class="btn">Sync</button></div><div id="mtPast" class="mtpast hidden"><i></i><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span id="mtPastT"></span></div><div id="mtGame" class="mtgame hidden">
-        <div class="gmhead"><button id="gmPrev" aria-label="Earlier game"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><label class="gmday"><span id="gmDay"></span><input id="gmDate" type="date" aria-label="Choose a day"></label><button id="gmNext" aria-label="Later game"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><b id="gmTotal"></b></div>
-        <div id="gmPlaces"></div>
-      </div></div>
-      <div class="mtlinks"><button id="mtFriends" class="textbtn hidden">Add friend</button><button id="gameBtn" class="textbtn">Type in a game</button><button id="mtForget" class="textbtn hidden">Disconnect</button></div>
+      <div id="mtOn" class="hidden"><div class="mtrow"><div><b id="mtWho"></b><small id="mtState"></small></div><button id="mtSync" class="btn">Sync</button></div><div id="mtPast" class="mtpast hidden"><i></i><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span id="mtPastT"></span></div></div>
+      <div class="mtlinks"><button id="gameBtn" class="textbtn">Type in a game</button><button id="mtForget" class="textbtn hidden">Disconnect</button></div>
     </div>
-    <div class="sec">Progress</div>
-    <button id="tdStats" class="tdstats" aria-label="Open stats"><div><b id="tdKnown">0</b><small>Known</small></div><div><b id="tdLearning">0</b><small>Learning</small></div><div><b id="tdMissed">0</b><small>Missed, to learn</small></div></button>
-    <div id="tdWeek" class="tdweek"></div>
     <div class="sec">Backup</div>
     <div class="tbrow"><button id="bkSave" class="btn">Save</button><button id="bkLoad" class="btn">Restore</button></div>
     <input id="bkFile" type="file" accept="application/json,.json" class="hidden">
@@ -138,17 +152,18 @@
   <div class="sv-bar"><h2>Help</h2><button id="helpClose" class="textbtn">Done</button></div>
   <div class="help-body">
     <h3>Move</h3>
-    <p>Drag to move. Pinch to zoom. Tap a place to name it, tap it again to step in. The arrow at the top left steps back out.</p>
+    <p>Drag to move. Pinch to zoom. Tap a place to name it, tap it again to step in. The arrow at the top left steps back out. When a city&rsquo;s name shows guesses, tap the name to see your daily guesses there.</p>
     <h3>Quiz</h3>
     <p><b>Click</b> asks for a place and you tap it. <b>Type</b> marks a place and you type its name; it moves on by itself when the name is right.</p>
     <p>White means right first time, yellow second, orange third, red missed.</p>
+    <p>After a quiz, tap a place you missed to see it on the map, or practice only those. Practice rounds do not change your scores.</p>
     <p><b>Outlines off</b> hides the lines between the places being asked (and hides city dots). <b>Tries</b> sets how many guesses each place gets. <b>Places</b> sets how many of the biggest cities are asked.</p>
     <h3>Today</h3>
     <p>A daily mix: places due for review, places you missed in MapTap, and a few new ones. Tap where you think the place is on a bare satellite globe. Within 250 km counts as known. The better you know a place, the longer until you see it again.</p>
     <p>After you tap, choose <b>Sure</b> or <b>Guess</b>. A lucky guess comes back tomorrow. Long gaps only start once you have been sure and right on two different days.</p>
-    <p>With your MapTap key connected, Orbis reads your results and weakest places. It never changes anything there. The key stays on this device.</p>
-    <p>Your latest <b>daily game</b> is listed under MapTap. The arrows step through earlier days, and tapping the date opens a calendar. Tap a place to see every daily guess you have made there: pale pins are older, orange is the one chosen, green is the real spot. Tap a pin or drag along the line to choose another guess. A country&rsquo;s stats show all your daily guesses in that country the same way.</p>
-    <p>Past games are read once, slowly, while Orbis is open. The line under Sync shows how far it has got.</p>
+    <p>The button beside Done opens <b>Settings</b>: minutes a day, your MapTap account and backup. With your MapTap key connected, Orbis reads your results and weakest places. It never changes anything there. The key stays on this device.</p>
+    <p>Your latest <b>daily game</b> is listed under Start. The arrows step through earlier days, and tapping the date opens a calendar. Tap a place to see every daily guess you have made there: pale pins are older, orange is the one chosen, green is the real spot. Tap a pin or drag along the line to choose another guess. A country&rsquo;s stats show all your daily guesses in that country the same way.</p>
+    <p>Past games are read once, slowly, while Orbis is open. The line under Sync, in Settings, shows how far it has got.</p>
     <p><b>Satellite</b> quizzes one country or region the same way. Only misses and guesses are added to your reviews, because you already know roughly where to look.</p>
     <h3>Stats</h3>
     <p>The chart button next to a place name shows how you are doing there. <b>Known</b> means you should still remember it in three weeks. <b>Typical miss</b> is the middle distance of your first tries. <b>Remembered at review</b> is how often you were right on places Orbis expected you to know; about 85% means the timing is good. Tap a <b>worst miss</b> to see where you tapped (orange) and the real spot (green).</p>

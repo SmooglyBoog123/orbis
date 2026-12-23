@@ -212,7 +212,7 @@ Object.assign(ST, {
     $('#rMeta').textContent = 'points per tap · ' + n + (n === 1 ? ' place' : ' places') + ' · ' + fmtTime(ms);
     const m = $('#rMissed'); m.innerHTML = '';
     if (ST.missed.length) { const b = document.createElement('b'); b.textContent = ST.missed.join(', '); m.appendChild(b); }
-    $('#rAgain').textContent = ST.mode === 'today' ? 'Keep going' : 'Again';
+    $('#rAgain').textContent = ST.mode === 'today' ? 'Keep going' : 'Again'; showMisses([]);
     tapbar.classList.add('hidden');
     $('#result').classList.remove('hidden');
   },
@@ -285,11 +285,19 @@ function renderToday() {
 }
 for (const b of $('#tdMin').children) b.addEventListener('click', () => { L.min = +b.dataset.v; saveL(); renderToday(); });
 
+// ---- settings: everything that is not about today
+$('#setBtn').addEventListener('click', () => $('#settings').classList.remove('hidden'));
+$('#mtAsk').addEventListener('click', () => $('#settings').classList.remove('hidden'));
+$('#setClose').addEventListener('click', () => $('#settings').classList.add('hidden'));
+
 // ---- MapTap connection
 function renderMt() {
   const has = !!mtKey.get();
   $('#mtOff').classList.toggle('hidden', has); $('#mtOn').classList.toggle('hidden', !has);
   for (const s of ['#mtFriends', '#mtForget']) $(s).classList.toggle('hidden', !has);
+  // Today only mentions the connection when there is something to do about it
+  const ask = !has ? 'Connect MapTap' : !MT.busy && /key/.test(MT.err) ? MT.err : '';
+  $('#mtAsk').classList.toggle('hidden', !ask); $('#mtAsk span').textContent = ask;
   $('#mtWho').textContent = L.nick || 'MapTap';
   $('#mtState').textContent = MT.busy ? 'Syncing…' : MT.err ? MT.err : L.sync ? 'Synced ' + agoText(L.sync) : '';
   $('#mtState').classList.toggle('bad', !MT.busy && !!MT.err);

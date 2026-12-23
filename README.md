@@ -18,6 +18,9 @@ Phone geography quizzes from the globe down to cities. Plain HTML/CSS/JS for Git
 - Synced places Orbis did not have join the map, search, city lists and quizzes on that device (`addExtras` in learn.js). Their population is looked up once by name (Open-Meteo geocoding, GeoNames data, no key) so they rank among the other cities; places with no figure come last and show under Places: All. Near-identical names at the same spot are merged with the built-in place.
 - **Daily guesses**: every round of the player's MapTap daily games is kept (`guesses.js`). Past games are read once, one request every 1.3 s, until 45 days in a row have no game; the line under Sync shows progress and it resumes after a pause. Today lists the latest daily game, with arrows and a calendar for earlier days; each place opens all guesses there as numbered pins with a timeline. A country's stats page does the same for the whole country. Practice taps are not included.
 - **Friends** are MapTap nicknames (up to 10, 30 days each, read with the player's own key). Averages show in the Friends card in Stats (also reached from Today), pins on every daily game shown in Today (days older than a month are read when opened). Today's game is not read before the player has played it.
+- **Settings** (button beside Done in Today) holds minutes a day, the MapTap account and backup.
+- After a Click or Type quiz, a missed place can be opened on the map (`peekMiss`), or only the missed ones practised (`startQuiz(mode, only)`); practice rounds save no score.
+- A city's name on the map shows its number of daily guesses and opens them (`guessesAt`).
 - A MapTap result counts as a review. **Type in a game** does the same by hand.
 - **Satellite** on a Cities or Capitals tab quizzes that place on the same globe; only misses and guesses go into the reviews.
 

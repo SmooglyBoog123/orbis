@@ -353,7 +353,7 @@ function resize() {
   request();
 }
 function availRect() {
-  const top = S.top, bottom = ST.on ? (ST.barH || 150) + safeBottom() : Q.on ? (Q.mode === 'type' ? S.kb + 76 + safeBottom() : 16 + safeBottom()) : S.bottom;
+  const top = S.top, bottom = ST.on ? (ST.barH || 150) + safeBottom() : Q.on ? (Q.peek ? 86 + safeBottom() : Q.mode === 'type' ? S.kb + 76 + safeBottom() : 16 + safeBottom()) : S.bottom;
   return { x: 0, y: top, w: S.W, h: Math.max(120, S.H - top - bottom) };
 }
 function safeBottom() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sbpx')) || 0; }
@@ -640,7 +640,7 @@ function frame(t) {
     else S.fast = 0;
     S.learned = S.boost;
   }
-  if (Q.on && (Q.mode === 'type' || Q.blink)) more = true;
+  if (Q.on && (Q.mode === 'type' || Q.blink || Q.peek)) more = true;
   if (S.flashUntil && t < S.flashUntil) more = true;
   if (more) request();
 }
@@ -648,6 +648,7 @@ function frame(t) {
 function fillColor(f, role, t) {
   if (Q.on) {
     const st = Q.state.get(f);
+    if (Q.peek === f) return mix('#f3cf57', '#fff3c4', (0.5 + 0.5 * Math.sin(t / 220)) * 0.6);
     if (st !== undefined) {
       if (st === 3 && Q.blink && Q.blink.f === f && t < Q.blink.until) return (Math.floor((Q.blink.until - t) / 170) % 2) ? COL.q[3] : COL.child;
       return COL.q[st];
@@ -754,7 +755,7 @@ function drawMarks(part, t, T) {
     const [x, y] = toScreen(d.x, d.y);
     if (x < -10 || y < -10 || x > S.W + 10 || y > S.H + 10) continue;
     const f = d.f, st = Q.on ? Q.state.get(f) : undefined;
-    const isCur = Q.on && Q.mode === 'type' && Q.cur === f;
+    const isCur = Q.on && ((Q.mode === 'type' && Q.cur === f) || Q.peek === f);
     if (hideDots && st === undefined && !isCur) continue;
     const picked = !Q.on && S.sel === f, cap = f.flags & 1, r = (cap ? 5.5 : 4.5) + (picked ? 2 : 0);
     if (picked) { c.beginPath(); c.arc(x, y, r + 5, 0, 7); c.fillStyle = 'rgba(243,207,87,.45)'; c.fill(); }
@@ -1055,7 +1056,9 @@ const callout = $('#callout');
 function showCallout(f, at, bad) {
   S.callout = { f };
   callout.firstElementChild.textContent = f.name;
-  callout.classList.toggle('leaf', !canEnter(f) || Q.on);
+  const n = guessesAt(f).length;
+  if (n) { const b = document.createElement('b'), s = document.createElement('small'); b.textContent = f.name; s.textContent = n + (n === 1 ? ' guess' : ' guesses'); callout.firstElementChild.replaceChildren(b, s); }
+  callout.classList.toggle('leaf', !n && (!canEnter(f) || Q.on));
   callout.classList.toggle('bad', !!bad);
   callout.classList.remove('hidden');
   callout.style.animation = 'none'; void callout.offsetWidth; callout.style.animation = '';
@@ -1069,7 +1072,14 @@ function quizNote(text) {
   noteT = setTimeout(clearNote, 1600);
 }
 function clearNote() { clearTimeout(noteT); const s = document.querySelector('#prompt .note'); if (s) s.remove(); }
-callout.addEventListener('click', () => { if (!Q.on && S.callout && canEnter(S.callout.f)) go(viewOf(S.callout.f)); });
+callout.addEventListener('click', () => {
+  if (Q.on || !S.callout) return;
+  const f = S.callout.f, t = guessesAt(f);
+  if (canEnter(f)) go(viewOf(f));
+  else if (t.length) { const l = cityLabel(f); ST.startHist([{ name: l.n, sub: l.c, tries: t, sel: t.length - 1, day: t[t.length - 1].day }], 0, () => pickFromList(f)); }
+});
+// your MapTap daily guesses at a city (none during a quiz)
+function guessesAt(f) { return f && f.kind === 'city' && !Q.on && !ST.on && guessesById().get(cityId(f)) || []; }
 
 function onTap(x, y) {
   if (ST.on) { ST.tap(x, y); return; }
@@ -1403,13 +1413,14 @@ $('#resetBtn').addEventListener('click', e => {
 const Q = { on: false, state: new Map() };
 const answer = $('#answer');
 for (const b of document.querySelectorAll('.mode')) b.addEventListener('click', () => startQuiz(b.dataset.mode));
-function startQuiz(mode) {
+// only = the places to practice (missed last time): not scored as a quiz
+function startQuiz(mode, only) {
   if (!S.items.length || S.anim) return;
   if (mode === 'sat') { ST.startSet(); return; }
   closeOpts(); hideCallout(); S.sel = null; markRow();
   const o = store.s.opts;
   Object.assign(Q, {
-    on: true, mode, items: shuffle(S.items.slice()), i: 0, tries: 0, state: new Map(), score: 0, t0: now(), missed: [],
+    on: true, mode, practice: !!only, peek: null, items: shuffle((only || S.items).slice()), i: 0, tries: 0, state: new Map(), score: 0, t0: now(), missed: [],
     outlines: !!o.outlines, maxTries: o.tries, cur: null, blink: null, view: S.view, set: S.set, key: bestKey(mode), lock: false
   });
   if (mode === 'type') { answer.value = ''; answer.placeholder = setLabel(S.set, true); $('#typebar').classList.remove('hidden'); answer.focus(); }
@@ -1506,26 +1517,51 @@ function finishQuiz() {
   const ms = now() - Q.t0, n = Q.items.length, pct = Math.round(Q.score / n * 100);
   $('#qprog').style.width = '100%';
   const old = store.s.best[Q.key];
-  const better = !old || pct > old.pct || (pct === old.pct && ms < old.ms);
+  const better = !Q.practice && (!old || pct > old.pct || (pct === old.pct && ms < old.ms));
   if (better) store.s.best[Q.key] = { pct, ms };
   const hist = store.s.hist || (store.s.hist = []);
-  hist.unshift({ k: Q.view.key, t: Q.view.title, s: Q.set, sl: setLabel(Q.set), m: Q.mode, o: Q.outlines ? 1 : 0, tr: Q.maxTries, n: Q.set === 'cities' ? n : 0, p: pct, ms, d: Date.now() });
+  if (!Q.practice) hist.unshift({ k: Q.view.key, t: Q.view.title, s: Q.set, sl: setLabel(Q.set), m: Q.mode, o: Q.outlines ? 1 : 0, tr: Q.maxTries, n: Q.set === 'cities' ? n : 0, p: pct, ms, d: Date.now() });
   if (hist.length > 300) hist.length = 300;
   store.save();
   $('#rScore').textContent = pct + '%';
-  $('#rMeta').textContent = fmtTime(ms) + (old && !better ? ' · Best ' + old.pct + '%' : better && old ? ' · New best' : '');
-  const m = $('#rMissed'); m.innerHTML = '';
-  if (Q.missed.length) { const b = document.createElement('b'); b.textContent = Q.missed.map(f => f.name).join(', '); m.appendChild(b); }
+  $('#rMeta').textContent = fmtTime(ms) + (Q.practice ? ' · ' + n + (n === 1 ? ' place' : ' places') : old && !better ? ' · Best ' + old.pct + '%' : better && old ? ' · New best' : '');
+  $('#rMissed').innerHTML = ''; $('#rAgain').textContent = Q.practice ? 'Full quiz' : 'Again';
+  showMisses(Q.missed);
   answer.blur();
   clearInterval(Q.timer);
   Q.cur = null;
   setTimeout(() => $('#result').classList.remove('hidden'), 350);
 }
-$('#rAgain').addEventListener('click', () => { if (ST.on) { ST.again(); return; } const mode = Q.mode; $('#result').classList.add('hidden'); endQuiz(true); startQuiz(mode); });
+// ---- the places missed: look at one on the map, or practice only those
+function showMisses(list) {
+  const box = $('#rList'), fix = $('#rFix');
+  box.replaceChildren(...list.map(f => {
+    const b = document.createElement('button'), n = document.createElement('span'), s = document.createElement('small');
+    n.textContent = f.name;
+    if (f.kind === 'city') s.textContent = S.view.lvl === 1 ? D.countries[f.country].name : S.view.lvl === 2 && f.region && S.view.country.regions.length > 1 ? f.region.name : '';
+    b.append(n, s); b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>');
+    b.addEventListener('click', () => peekMiss(f));
+    return b;
+  }));
+  box.scrollTop = 0;
+  box.classList.toggle('hidden', !list.length); fix.classList.toggle('hidden', !list.length);
+  fix.textContent = list.length === 1 ? 'Practice the one you missed' : 'Practice the ' + list.length + ' you missed';
+  $('#rAgain').classList.toggle('primary', !list.length);
+}
+function peekMiss(f) {
+  Q.peek = f;
+  $('#result').classList.add('hidden'); $('#typebar').classList.add('hidden'); $('#peekbar').classList.remove('hidden');
+  const pr = $('#prompt'); clearNote(); pr.className = 'prompt'; pr.textContent = f.name;
+  $('#qcount').textContent = ''; $('#qtime').textContent = '';
+  bringIntoView(f); request();
+}
+$('#peekBack').addEventListener('click', () => { Q.peek = null; $('#peekbar').classList.add('hidden'); $('#result').classList.remove('hidden'); request(); });
+$('#rFix').addEventListener('click', () => { const mode = Q.mode, only = Q.missed.slice(); $('#result').classList.add('hidden'); stopMotion(); endQuiz(true); startQuiz(mode, only); });
+$('#rAgain').addEventListener('click', () => { if (ST.on) { ST.again(); return; } const mode = Q.mode; $('#result').classList.add('hidden'); stopMotion(); endQuiz(true); startQuiz(mode); });
 $('#rDone').addEventListener('click', () => { if (ST.on) { ST.quit(); return; } $('#result').classList.add('hidden'); endQuiz(); });
 function endQuiz(quick) {
   clearInterval(Q.timer);
-  Q.on = false; Q.cur = null; Q.state = new Map(); Q.blink = null;
+  Q.on = false; Q.cur = null; Q.state = new Map(); Q.blink = null; Q.peek = null; $('#peekbar').classList.add('hidden');
   answer.blur();
   $('#hud').classList.add('hidden'); $('#typebar').classList.add('hidden');
   for (const s of ['#searchBtn', '#todayBtn']) $(s).classList.remove('hidden');
