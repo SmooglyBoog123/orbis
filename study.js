@@ -254,7 +254,7 @@ document.addEventListener('keydown', e => { if (!ST.on || e.repeat || !(e.key ==
 
 // ============================================================ Today
 function openToday() { $('#today').classList.remove('hidden'); D.placesReady.then(renderToday); autoSync(); SAT.warm(); }
-function closeToday() { $('#today').classList.add('hidden'); ST.renderChip(); }
+function closeToday() { dayShown = null; $('#today').classList.add('hidden'); ST.renderChip(); }
 $('#todayBtn').addEventListener('click', openToday);
 $('#todayCard').addEventListener('click', openToday);
 $('#todayClose').addEventListener('click', closeToday);

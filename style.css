@@ -310,8 +310,14 @@ body.sat { background: #090f1a; --glass: rgba(255, 255, 255, .94); }
 .mtpast.done svg { display: block; color: var(--accent); stroke-width: 3; }
 @keyframes turn { to { transform: rotate(360deg); } }
 .mtgame { margin-top: 12px; border-radius: 13px; background: #fff; box-shadow: 0 0 0 .5px var(--line); padding: 0 12px; }
-.gmhead { display: flex; justify-content: space-between; padding: 11px 0 8px; font-size: 13px; font-weight: 600; color: var(--ink2); font-variant-numeric: tabular-nums; }
-.gmhead b { color: var(--ink); font-size: 15px; }
+.gmhead { display: flex; align-items: center; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gmhead button { flex: none; width: 40px; height: 46px; display: grid; place-items: center; color: var(--accent); }
+.gmhead button:first-child { margin-left: -12px; }
+.gmhead button:disabled { color: rgba(23, 39, 29, .2); }
+.gmhead svg { width: 19px; height: 19px; }
+.gmday { position: relative; min-width: 96px; height: 46px; display: grid; place-items: center; white-space: nowrap; }
+.gmday input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; }
+.gmhead b { margin-left: auto; font-size: 17px; font-weight: 700; }
 .gmrow { width: 100%; display: flex; align-items: center; gap: 6px; min-height: 48px; text-align: left; border-top: .5px solid var(--line); }
 .gmrow > span { flex: 1; min-width: 0; }
 .gmrow b, .gmrow small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,6 +1,6 @@
 'use strict';
 /* Orbis daily guesses: every MapTap daily-game guess, kept by day, and friends' daily games.
-   Sections: saved data · reading a reply · reading past games · looking guesses up · friends · history view · last game in Today */
+   Sections: saved data · reading a reply · reading past games · looking guesses up · friends · history view · daily games in Today */
 
 // ============================================================ saved data (apart from the learning data, which is saved after every tap)
 //   d: day -> 0 (no game) or rows [name, country, lat, lon, points, km, tap lat, tap lon, round]; km and tap may be null
@@ -166,7 +166,6 @@ function guessesById() {
 function guessesIn(country) {
   return [...guessesById().values()].filter(a => a[0].co === country).flat().sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : a.round - b.round);
 }
-function lastGame() { const day = Object.keys(GS.d).filter(k => GS.d[k]).sort().pop(); return day ? { day, rows: GS.d[day] } : null; }
 const kmOrGuess = t => t.km != null ? t.km : Math.min(20000, -Math.log(Math.max(t.pts, 1) / 100) * 16250 / 3.5);   // only to place a dot when MapTap gave points alone
 
 // ============================================================ friends (their daily games are public in MapTap)
@@ -358,24 +357,55 @@ function triesLine(tries, onPick) {
   return s;
 }
 
-// ============================================================ last daily game, in Today
+// ============================================================ daily games in Today: the latest one, with arrows and a calendar to step back
+let dayShown = null;       // null = the latest game
+const gameDays = () => Object.keys(GS.d).filter(k => GS.d[k]).sort();
+function shownGame(days) { const day = dayShown && GS.d[dayShown] ? dayShown : days[days.length - 1]; return { day, rows: GS.d[day] }; }
 function renderGame() {
   $('#mtFriends').textContent = GS.f.length ? 'Friends' : 'Add friend';
-  const box = $('#mtGame'), g = mtKey.get() ? lastGame() : null;
-  box.classList.toggle('hidden', !g); box.replaceChildren();
-  if (!g || $('#today').classList.contains('hidden')) return;
-  const h = el('div', 'gmhead'), total = L.daily[g.day];
-  h.append(el('span', '', 'Daily game, ' + shortDate(dayTime(g.day)))); if (total) h.append(el('b', '', total[0]));
-  box.append(h);
-  g.rows.forEach((r, i) => {
-    const b = el('button', 'gmrow'), t = el('span');
-    t.append(el('b', '', r[0]), el('small', '', r[1]));
-    b.append(t, el('em', 'chip ' + scoreClass(r[4]), r[4]));
+  const box = $('#mtGame'), days = mtKey.get() ? gameDays() : [];
+  box.classList.toggle('hidden', !days.length);
+  if (!days.length || $('#today').classList.contains('hidden')) return;
+  const g = shownGame(days), at = days.indexOf(g.day), total = L.daily[g.day], pick = $('#gmDate'), t = dayTime(g.day);
+  $('#gmDay').textContent = new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', ...(new Date(t).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+  $('#gmTotal').textContent = total ? total[0] : '';
+  $('#gmPrev').disabled = at === 0; $('#gmNext').disabled = at === days.length - 1;
+  pick.min = days[0]; pick.max = days[days.length - 1];
+  if (document.activeElement !== pick) pick.value = g.day;       // leave the calendar alone while it is open
+  $('#gmPlaces').replaceChildren(...g.rows.map((r, i) => {
+    const b = el('button', 'gmrow'), s = el('span');
+    s.append(el('b', '', r[0]), el('small', '', r[1]));
+    b.append(s, el('em', 'chip ' + scoreClass(r[4]), r[4]));
     b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>');
     b.addEventListener('click', () => openGame_(g, i));
-    box.append(b);
-  });
+    return b;
+  }));
+  askPals(g.day);
 }
+// Friends' last month is read with every sync; an older day is read when you stop on it.
+let palsT = 0;
+function askPals(day) {
+  clearTimeout(palsT);
+  if (day > backDay(2) || !GS.f.some(f => f.d[day] === undefined)) return;
+  palsT = setTimeout(async () => {
+    let n = 0;
+    try { for (const f of GS.f.slice()) if (f.d[day] === undefined) { await readPast({ day, f, k: f.n + '|' + day }); n++; } } catch (e) { /* offline or busy: asked again next time */ }
+    if (!n) return;
+    saveG();
+    if (ST.on && ST.mode === 'hist' && ST.hist.day === day) ST.pick(ST.hist.sel);      // opened before they arrived
+  }, 500);
+}
+function stepGame(by) { const days = gameDays(), i = clamp(days.indexOf(shownGame(days).day) + by, 0, days.length - 1); dayShown = i === days.length - 1 ? null : days[i]; renderGame(); }
+$('#gmPrev').addEventListener('click', () => stepGame(-1));
+$('#gmNext').addEventListener('click', () => stepGame(1));
+$('#gmDate').addEventListener('click', e => { try { e.target.showPicker(); } catch (x) { /* opens by itself */ } });
+$('#gmDate').addEventListener('change', e => {
+  const v = e.target.value, days = gameDays(); if (!v || !days.length) return;
+  const day = days.filter(d => d <= v).pop() || days[0];
+  if (day !== v) toast('No game on ' + shortDate(dayTime(v)));
+  dayShown = day === days[days.length - 1] ? null : day; renderGame();
+});
+$('#gmDate').addEventListener('blur', () => renderGame());
 function openGame_(g, i) {
   const by = guessesById(), td = $('#today .td'), top = td.scrollTop;
   const items = g.rows.map(r => { const tries = by.get(idFor(r[0], r[2], r[3])); return { name: r[0], sub: r[1], tries, sel: tries.findIndex(t => t.day === g.day && t.round === r[8]), day: g.day }; });

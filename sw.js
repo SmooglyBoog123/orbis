@@ -1,5 +1,5 @@
 // Offline cache. Raise VERSION after changing any file so phones pick up the update.
-const VERSION = 'orbis-14';
+const VERSION = 'orbis-15';
 const TILES = 'orbis-satellite';            // NASA pictures: kept across updates, oldest dropped past TILE_MAX
 const TILE_MAX = 700;
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'sat.js', 'learn.js', 'guesses.js', 'study.js', 'stats.js', 'lib/d3.min.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'data/world.json', 'data/places.json'];
