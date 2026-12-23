@@ -859,6 +859,8 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.re
 const ptrs = new Map();
 let G = null;          // current gesture
 function pt(e) { return { x: e.clientX, y: e.clientY }; }
+// the empty space around a whole globe (map or satellite)
+const offGlobe = p => S.globe && Math.hypot(p.x - S.cam.x, p.y - S.cam.y) > S.cam.k + 4;
 canvas.addEventListener('pointerdown', e => {
   // a first finger means no other finger is down: drop any touch whose "up" never arrived,
   // or the new swipe would be read as a pinch against that stale point (zooming in and out)
@@ -867,12 +869,15 @@ canvas.addEventListener('pointerdown', e => {
   ptrs.set(e.pointerId, pt(e));
   clearTimeout(commitTimer);
   if (S.anim && S.anim.locked) return;
-  if (S.anim || S.inertia) { const wasInertia = !!S.inertia; stopMotion(); if (wasInertia) G = { quiet: true }; }
+  // a touch beside the globe lets it go on turning; only a drag or a second finger takes hold of it
+  const free = ptrs.size === 1 && !S.anim && offGlobe(pt(e));
+  if (!free) S.stopSpin = true;
+  if (!free && (S.anim || S.inertia)) { const wasInertia = !!S.inertia; stopMotion(); if (wasInertia) G = { quiet: true }; }
   if (sheetState !== 'peek' && !Q.on && !ST.on) setSheet('peek');
   closeOpts();
   if (ptrs.size === 1) {
     const p = pt(e);
-    G = { x0: p.x, y0: p.y, t0: now(), last: p, moved: false, quiet: G && G.quiet, samples: [{ t: now(), x: p.x, y: p.y }] };
+    G = { x0: p.x, y0: p.y, t0: now(), last: p, moved: false, free, quiet: free ? !!S.inertia : G && G.quiet, samples: [{ t: now(), x: p.x, y: p.y }] };
   } else if (ptrs.size === 2) {
     const [a, b] = [...ptrs.values()];
     G = G || {};
@@ -895,7 +900,7 @@ canvas.addEventListener('pointermove', e => {
   }
   if (ptrs.size !== 1 || G.pinch) return;
   const p = pt(e);
-  if (!G.moved && Math.hypot(p.x - G.x0, p.y - G.y0) > 7) { G.moved = true; G.last = p; }
+  if (!G.moved && Math.hypot(p.x - G.x0, p.y - G.y0) > 7) { G.moved = true; G.last = p; if (G.free) { S.stopSpin = true; stopMotion(); } }
   if (G.moved) {
     panBy(p.x - G.last.x, p.y - G.last.y);
     G.last = p;
@@ -915,6 +920,7 @@ function endPtr(e) {
   }
   if (ptrs.size > 0) return;
   const g = G; G = null;
+  if (g.free && !g.moved && S.inertia) return;      // still turning: it settles by itself
   if (!g.moved && !g.quiet && now() - g.t0 < 600 && e.type !== 'pointercancel') { onTap(g.x0, g.y0); settle(); return; }
   const s = g.samples || [];
   if (s.length >= 2) {
@@ -1619,10 +1625,9 @@ async function boot() {
   if (S.view.lvl === 0) {
     let last = now();
     const spin = () => {
-      if (S.view.lvl !== 0 || ptrs.size || S.anim || S.sel || Q.on || ST.on || S.stopSpin || TH.still) return;
+      if (S.view.lvl !== 0 || S.anim || S.sel || Q.on || ST.on || S.stopSpin || TH.still) return;
       const t = now(); S.cam.lon = wrap(S.cam.lon + (t - last) * 0.004); last = t; request(); requestAnimationFrame(spin);
     };
-    canvas.addEventListener('pointerdown', () => S.stopSpin = true, { once: true });
     requestAnimationFrame(spin);
   }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
