@@ -108,7 +108,6 @@ function loadBundle(k) {
   }
   return D.bundles[k];
 }
-function bundleLoaded(k) { return k < 0 || (D.bundles[k] && D.bundles[k].done); }
 
 // ============================================================ geometry
 const FAR = 15;           // detail level used for parts far outside the view
@@ -1166,7 +1165,7 @@ function renderBest() {
   if (ST.renderChip) ST.renderChip();
   for (const m of ['click', 'type', 'sat']) {
     const b = store.s.best[bestKey(m)];
-    document.querySelector(`[data-best="${m}"]`).textContent = b ? b.pct + '%' : '';
+    document.querySelector(`[data-best="${m}"]`).textContent = b ? fmtScore(m, b.pct) : '';
   }
 }
 // ---- scores
@@ -1174,6 +1173,8 @@ const ICON_CLICK = '<svg viewBox="0 0 24 24"><path d="M9 4v9l-2.2-2a1.6 1.6 0 0 
 const ICON_TYPE = '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M10.5 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></svg>';
 const ICON_SAT = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/></svg>';
 const MODE_ICON = { click: ICON_CLICK, type: ICON_TYPE, sat: ICON_SAT }, MODE_NAME = { click: 'Click', type: 'Type', sat: 'Satellite' };
+// Click and Type score a percentage; Satellite scores MapTap points
+const fmtScore = (m, p) => m === 'sat' ? p : p + '%';
 function scoreClass(p) { return p == null ? '' : p >= 90 ? 's-hi' : p >= 60 ? 's-mid' : 's-lo'; }
 // best result for a place/set/mode with any options
 function bestAny(viewKey, set, mode) {
@@ -1207,7 +1208,7 @@ function renderList() {
       const pill = document.createElement('button');
       pill.className = 'pill ' + scoreClass(b && b.pct);
       pill.innerHTML = MODE_ICON[m] + '<b></b>';
-      pill.querySelector('b').textContent = b ? b.pct + '%' : '–';
+      pill.querySelector('b').textContent = b ? fmtScore(m, b.pct) : '–';
       pill.setAttribute('aria-label', MODE_NAME[m] + ' quiz, ' + setLabel(s));
       pill.addEventListener('click', () => {
         if (S.set !== s) { S.set = s; S.setFor[v.key] = s; S.sel = null; hideCallout(); refreshItems(); renderSheet(); rebuild(); }
@@ -1259,15 +1260,15 @@ function renderRecent() {
     const t = document.createElement('div'); t.className = 'ht';
     const b = document.createElement('b'); b.textContent = r.t + ' · ' + r.sl;
     const d = new Date(r.d), ds = d.toDateString();
-    const when = ds === today ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ds === yest ? 'Yesterday' : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    const when = ds === today ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ds === yest ? 'Yesterday' : shortDate(d);
     const tags = [MODE_NAME[r.m]];
     if (!r.o) tags.push('no outlines');
-    if (r.tr === 1) tags.push('1 try');
+    if (r.tr === 1 && r.m !== 'sat') tags.push('1 try');
     if (r.n) tags.push(r.n + ' places');
     const sm = document.createElement('small'); sm.textContent = tags.join(' · ') + ' · ' + when;
     t.append(b, sm);
     const s = document.createElement('div'); s.className = 'hs ' + scoreClass(r.p);
-    const pb = document.createElement('b'); pb.textContent = r.p + '%';
+    const pb = document.createElement('b'); pb.textContent = fmtScore(r.m, r.p);
     const ps = document.createElement('small'); ps.textContent = fmtTime(r.ms);
     s.append(pb, ps);
     row.append(t, s);
@@ -1336,7 +1337,8 @@ function buildSearch() {
   D.conts.forEach(c => add(c, 'Continent', 0));
   D.countries.forEach(c => add(c, c.cont >= 0 ? D.conts[c.cont].name : '', c.quiz ? 1 : 2));
   D.regions.forEach(r => add(r, D.countries[r.country].name, 3));
-  D.cities.forEach(c => add(c, (c.region ? c.region.name + ', ' : '') + D.countries[c.country].name, 4 + (c.rank || 0) / 20));
+  // big cities before small regions of the same name
+  D.cities.forEach(c => add(c, (c.region ? c.region.name + ', ' : '') + D.countries[c.country].name, ((c.rank || 0) <= 3 ? 2.5 : 4) + (c.rank || 0) / 20));
   return out;
 }
 function openSearch() {
@@ -1411,7 +1413,8 @@ function startQuiz(mode) {
     outlines: !!o.outlines, maxTries: o.tries, cur: null, blink: null, view: S.view, set: S.set, key: bestKey(mode), lock: false
   });
   if (mode === 'type') { answer.value = ''; answer.placeholder = setLabel(S.set, true); $('#typebar').classList.remove('hidden'); answer.focus(); }
-  $('#hud').classList.remove('hidden'); $('#back').classList.add('hidden'); $('#searchBtn').classList.add('hidden');
+  $('#hud').classList.remove('hidden');
+  for (const s of ['#back', '#searchBtn', '#todayBtn']) $(s).classList.add('hidden');
   setSheet('hidden');
   Q.timer = setInterval(() => $('#qtime').textContent = fmtTime(now() - Q.t0), 250);
   $('#qtime').textContent = '0:00';
@@ -1524,7 +1527,8 @@ function endQuiz(quick) {
   clearInterval(Q.timer);
   Q.on = false; Q.cur = null; Q.state = new Map(); Q.blink = null;
   answer.blur();
-  $('#hud').classList.add('hidden'); $('#typebar').classList.add('hidden'); $('#searchBtn').classList.remove('hidden');
+  $('#hud').classList.add('hidden'); $('#typebar').classList.add('hidden');
+  for (const s of ['#searchBtn', '#todayBtn']) $(s).classList.remove('hidden');
   hideCallout();
   renderSheet();
   setSheet('peek');
@@ -1555,7 +1559,7 @@ async function boot() {
   busy(1);
   try { await loadWorld(); } catch (e) { busy(-1); toast('Could not load the map'); return; }
   busy(-1);
-  for (const k in D.bundles) { }
+  if ((store.s.last || '')[0] === 'r') await D.placesReady;      // regions are only known once the places are loaded
   const v0 = viewFromKey(store.s.last);
   if (v0.lvl > 0) await D.placesReady;
   S.cam = globeCam(-20, 25);

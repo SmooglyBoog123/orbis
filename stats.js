@@ -27,7 +27,7 @@ function placeResults() {
 }
 // The daily-game tap, if it belongs to the result being shown (a later practice round has no tap).
 function tapOf(m) {
-  if (!m.gd || !m.t || Math.abs(m.t - dayTime(m.gd)) > 1.6 * DAY) return { tap: null, day: null };
+  if (!m.gd || !m.t || Math.abs(m.t - dayTime(m.gd)) > 1.6 * DAY || (m.z != null && Math.abs(ptsFor(m.gk) - m.z) > 4)) return { tap: null, day: null };
   return { tap: m.gs || null, km: m.gk, day: m.gd };
 }
 // MapTap may give a day without a time (midnight UTC); read that as the day itself

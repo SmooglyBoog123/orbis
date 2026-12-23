@@ -309,7 +309,14 @@ Object.assign(ST, {
   drawHist(c, path, spot, dot) {
     const h = ST.hist, n = h.tries.length, sel = h.tries[h.sel], nums = n > 1 && n <= 12;
     const link = (a, b, w, col, dash) => { c.beginPath(); path.context(c)({ type: 'LineString', coordinates: [a, b] }); c.setLineDash(dash || []); c.strokeStyle = col; c.lineWidth = w; c.stroke(); c.setLineDash([]); };
-    const word = (txt, x, y, size, col) => { c.font = '600 ' + size + 'px -apple-system, system-ui, "Segoe UI", sans-serif'; c.textAlign = 'center'; c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = 'rgba(8,16,26,.8)'; c.strokeText(txt, x, y); c.fillStyle = col; c.fillText(txt, x, y); };
+    // names: the first free line of the ones offered, so they never cover each other
+    const used = [], word = (txt, p, size, col, lines) => {
+      c.font = '600 ' + size + 'px -apple-system, system-ui, "Segoe UI", sans-serif'; c.textAlign = 'center';
+      const w = c.measureText(txt).width / 2 + 3, x = clamp(p[0], w + 4, Math.max(w + 4, S.W - w - 4));
+      const free = d => used.every(b => x + w < b[0] || x - w > b[1] || p[1] + d < b[2] || p[1] + d - size > b[3]), d = lines.find(free), y = p[1] + (d === undefined ? lines[0] : d);
+      used.push([x - w, x + w, y - size, y + 3]);
+      c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = 'rgba(8,16,26,.8)'; c.strokeText(txt, x, y); c.fillStyle = col; c.fillText(txt, x, y);
+    };
     const pin = (t, i, big) => {
       const p = t.tap && spot(t.tap); if (!p) return;
       const e = n > 1 ? i / (n - 1) : 1, col = big ? '#ef7a3c' : `rgb(${Math.round(lerp(255, 242, e))},${Math.round(lerp(238, 146, e))},${Math.round(lerp(226, 92, e))})`;
@@ -321,13 +328,15 @@ Object.assign(ST, {
     if (h.all) h.tries.forEach(t => { const p = t.at !== sel.at && spot(t.at); if (p) dot(p, 3.5, '#2fbf63'); });
     h.tries.forEach((t, i) => { if (i !== h.sel) pin(t, i, false); });
     if (sel.tap) link(sel.tap, sel.at, 2, '#fff', [5, 5]);
-    for (const f of ST.pals) { const p = spot(f.tap); if (p) { dot(p, 6.5, '#3b82f6'); word(f.n, p[0], p[1] + 21, 12.5, '#d5e6ff'); } }
     const p = spot(sel.at);
     if (p) dot(p, 7.5, '#2fbf63');
     pin(sel, h.sel, true);
-    // the name goes on the far side of a close guess, so it does not cover the pin
+    // the name goes on the far side of a close guess, so it does not cover the pin; friends' names point away from it
     const q = p && sel.tap && spot(sel.tap), under = q && q[1] < p[1] && Math.hypot(q[0] - p[0], q[1] - p[1]) < 60;
-    if (p) word(sel.name, p[0], p[1] + (under ? 25 : -16), 15, '#fff');
+    const pals = ST.pals.map(f => ({ n: f.n, at: spot(f.tap) })).filter(f => f.at);
+    for (const f of pals) dot(f.at, 6.5, '#3b82f6');
+    if (p) word(sel.name, p, 15, '#fff', [under ? 25 : -16]);
+    for (const f of pals) word(f.n, f.at, 12.5, '#d5e6ff', p && f.at[1] < p[1] ? [-12, -28, -44, -60, 21] : [21, 37, 53, 69, -12]);
   }
 });
 // Distance of each guess in order. Tap or drag along it to choose one. The height uses a square-root scale so one wild guess does not flatten the rest.

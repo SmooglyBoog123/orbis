@@ -209,7 +209,7 @@ Object.assign(ST, {
       store.save();
     }
     $('#rScore').textContent = avg;
-    $('#rMeta').textContent = 'points per tap · ' + n + ' · ' + fmtTime(ms);
+    $('#rMeta').textContent = 'points per tap · ' + n + (n === 1 ? ' place' : ' places') + ' · ' + fmtTime(ms);
     const m = $('#rMissed'); m.innerHTML = '';
     if (ST.missed.length) { const b = document.createElement('b'); b.textContent = ST.missed.join(', '); m.appendChild(b); }
     $('#rAgain').textContent = ST.mode === 'today' ? 'Keep going' : 'Again';
@@ -289,6 +289,7 @@ for (const b of $('#tdMin').children) b.addEventListener('click', () => { L.min 
 function renderMt() {
   const has = !!mtKey.get();
   $('#mtOff').classList.toggle('hidden', has); $('#mtOn').classList.toggle('hidden', !has);
+  for (const s of ['#mtFriends', '#mtForget']) $(s).classList.toggle('hidden', !has);
   $('#mtWho').textContent = L.nick || 'MapTap';
   $('#mtState').textContent = MT.busy ? 'Syncing…' : MT.err ? MT.err : L.sync ? 'Synced ' + agoText(L.sync) : '';
   $('#mtState').classList.toggle('bad', !MT.busy && !!MT.err);
