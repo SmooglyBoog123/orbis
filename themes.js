@@ -129,8 +129,10 @@ const THEMES = (() => {
             // engrave the finished band in one go instead of stroking the coast again
             () => { k.setTransform(1, 0, 0, 1, 0, 0); k.globalCompositeOperation = 'source-in'; k.fillStyle = k.createPattern(hatch, 'repeat'); k.fillRect(0, 0, S.W, S.H); k.globalCompositeOperation = 'source-over'; });
           if (!Q.on) for (const fl of part.fills) if (tinted(fl.role) && fl.f !== S.sel) list.push(() => {
+            // a continent is made of its countries' shapes, so only its coast is followed
+            const edge = fl.f.kind === 'cont' ? part.lines[0].path : fl.path;
             place(inner, T, 1); i.save(); i.clip(fl.path); i.strokeStyle = WASH[tintIndex(fl.f)];
-            for (const [px, a] of S.view.lvl ? [[15, .2], [7, .34]] : [[9, .4]]) { i.globalAlpha = a; i.lineWidth = px / T.s; i.stroke(fl.path); }
+            for (const [px, a] of S.view.lvl ? [[15, .2], [7, .34]] : [[9, .4]]) { i.globalAlpha = a; i.lineWidth = px / T.s; i.stroke(edge); }
             i.restore();
           });
           return list;
