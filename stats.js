@@ -218,7 +218,7 @@ function renderStats() {
   }
   if (v.lvl === 2) { const b = el('button', 'btn primary wide', 'Practice ' + v.title); b.addEventListener('click', () => { closeStats(); if (!$('#today').classList.contains('hidden')) closeToday(); go(v, { set: 'cities' }); }); box.append(b); }
 }
-function closeStats() { $('#history').classList.add('hidden'); }
+function closeStats() { $('#history').classList.add('hidden'); startSpin(); }
 $('#histBtn').addEventListener('click', () => openStats(S.view));
 $('#histClose').addEventListener('click', closeStats);
 $('#stBack').addEventListener('click', () => { stScope = parentOf(stScope); renderStats(); });

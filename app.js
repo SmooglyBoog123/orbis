@@ -632,7 +632,7 @@ function frame(t) {
   if (S.inertia) { more = stepInertia(t) || more; }
   if (ST.on) { ST.draw(t); if (more) request(); return; }
   const t0 = now(), rebuilt = !!(S.view && (S.globe || S.live || S.moving));
-  if (rebuilt) S.scene = buildScene(S.cam, clamp(lvFor(S.cam.k) + S.boost, 3, 30));
+  if (rebuilt) S.scene = buildScene(S.cam, clamp(lvFor(S.cam.k) + (S.spinning ? 1 : S.boost), 3, 30));
   draw(t);
   if (rebuilt && (S.moving || S.live || S.anim)) {
     // while moving, draw coarser if this device can't keep up (it remembers what worked),
@@ -838,6 +838,7 @@ async function go(v, opts = {}) {
   if (opts.instant || !prev) {
     S.globe = toGlobe; S.cam = to; S.live = false; S.T = { s: 1, tx: 0, ty: 0 };
     rebuild(); if (opts.after) opts.after();
+    startSpin();
     return;
   }
   stopMotion();
@@ -846,8 +847,30 @@ async function go(v, opts = {}) {
     S.globe = toGlobe; S.cam = to; S.boost = 0;
     rebuild();
     if (opts.after) opts.after();
+    startSpin();
   }, true);
 }
+// ---- the world turns slowly each time you come back to it, until you touch it (classic look only: the user wants the themes still)
+// About 30 frames a second at slightly coarser detail, and paused under a full-screen page, to be easy on the battery.
+let spinRun = 0;
+const canSpin = () => S.view && S.view.lvl === 0 && !S.sel && !Q.on && !ST.on && !TH.still;
+function startSpin() {
+  if (S.spinning || !canSpin()) return;
+  S.spinning = true;
+  const run = ++spinRun; let last = 0;
+  const step = t => {
+    if (!S.spinning || run !== spinRun) return;
+    if (!canSpin()) { stopSpin(); return; }
+    requestAnimationFrame(step);
+    if (S.anim || S.inertia || S.moving || sheetState === 'full' || document.querySelector('.overlay:not(.hidden)')) { last = 0; return; }
+    if (!last) { last = t; return; }
+    if (t - last < 30) return;
+    S.cam.lon = wrap(S.cam.lon + Math.min(t - last, 100) * 0.004); last = t; request();
+  };
+  requestAnimationFrame(step);
+}
+function stopSpin() { if (S.spinning) { S.spinning = false; request(); } }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') startSpin(); });
 function goUp() { if (Q.on || !S.view || S.view.lvl === 0) return; go(parentOf(S.view)); }
 function refit() { if (!S.view || Q.on || ST.on) return; stopMotion(); S.cam = camForView(S.view); S.kFit = S.cam.k; S.globe = S.view.lvl === 0; S.live = false; rebuild(); }
 function refreshItems() { S.items = itemsOf(S.view, S.set); S.itemSet = new Set(S.items); }
@@ -871,8 +894,8 @@ canvas.addEventListener('pointerdown', e => {
   if (S.anim && S.anim.locked) return;
   // a touch beside the globe lets it go on turning; only a drag or a second finger takes hold of it
   const free = ptrs.size === 1 && !S.anim && offGlobe(pt(e));
-  if (!free) S.stopSpin = true;
   if (!free && (S.anim || S.inertia)) { const wasInertia = !!S.inertia; stopMotion(); if (wasInertia) G = { quiet: true }; }
+  if (!free) stopSpin();          // after stopMotion: cutting a flight short lands it, which would start the spin
   if (sheetState !== 'peek' && !Q.on && !ST.on) setSheet('peek');
   closeOpts();
   if (ptrs.size === 1) {
@@ -900,7 +923,7 @@ canvas.addEventListener('pointermove', e => {
   }
   if (ptrs.size !== 1 || G.pinch) return;
   const p = pt(e);
-  if (!G.moved && Math.hypot(p.x - G.x0, p.y - G.y0) > 7) { G.moved = true; G.last = p; if (G.free) { S.stopSpin = true; stopMotion(); } }
+  if (!G.moved && Math.hypot(p.x - G.x0, p.y - G.y0) > 7) { G.moved = true; G.last = p; if (G.free) { stopSpin(); stopMotion(); } }
   if (G.moved) {
     panBy(p.x - G.last.x, p.y - G.last.y);
     G.last = p;
@@ -934,7 +957,7 @@ function endPtr(e) {
 canvas.addEventListener('pointerup', endPtr);
 canvas.addEventListener('pointercancel', endPtr);
 canvas.addEventListener('lostpointercapture', e => { if (ptrs.has(e.pointerId)) endPtr({ pointerId: e.pointerId, type: 'pointercancel' }); });
-canvas.addEventListener('wheel', e => { e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.002), e.clientX, e.clientY); clearTimeout(wheelT); wheelT = setTimeout(settle, 160); }, { passive: false });
+canvas.addEventListener('wheel', e => { e.preventDefault(); stopSpin(); zoomBy(Math.exp(-e.deltaY * 0.002), e.clientX, e.clientY); clearTimeout(wheelT); wheelT = setTimeout(settle, 160); }, { passive: false });
 let wheelT = 0;
 
 // Every level is the same globe: dragging turns it, pinching changes its size.
@@ -1379,7 +1402,7 @@ function openSearch() {
   q.focus();
   D.placesReady.then(() => { if (!searchIndex) { searchIndex = buildSearch(); renderSearch(q.value); } });
 }
-function closeSearch() { $('#q').blur(); $('#searchview').classList.add('hidden'); }
+function closeSearch() { $('#q').blur(); $('#searchview').classList.add('hidden'); startSpin(); }
 $('#svClose').addEventListener('click', closeSearch);
 $('#q').addEventListener('input', e => renderSearch(e.target.value));
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { const first = $('#svList').firstElementChild; if (first) first.click(); } });
@@ -1423,7 +1446,7 @@ function jumpTo(f) {
 
 // ---- help
 $('#helpBtn').addEventListener('click', () => { closeSearch(); $('#help').classList.remove('hidden'); });
-$('#helpClose').addEventListener('click', () => $('#help').classList.add('hidden'));
+$('#helpClose').addEventListener('click', () => { $('#help').classList.add('hidden'); startSpin(); });
 $('#resetBtn').addEventListener('click', e => {
   const b = e.currentTarget;
   if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again to reset'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Reset scores'; }, 3000); return; }
@@ -1590,6 +1613,7 @@ function endQuiz(quick) {
   renderSheet();
   setSheet('peek');
   if (!quick) refit(); else rebuild();
+  startSpin();
 }
 
 // ============================================================ boot
@@ -1621,15 +1645,6 @@ async function boot() {
   if (v0.lvl > 0) await D.placesReady;
   S.cam = globeCam(-20, 25);
   await go(v0.lvl > 0 ? v0 : V_world(), { instant: true });
-  // gentle first spin of the globe until touched
-  if (S.view.lvl === 0) {
-    let last = now();
-    const spin = () => {
-      if (S.view.lvl !== 0 || S.anim || S.sel || Q.on || ST.on || S.stopSpin || TH.still) return;
-      const t = now(); S.cam.lon = wrap(S.cam.lon + (t - last) * 0.004); last = t; request(); requestAnimationFrame(spin);
-    };
-    requestAnimationFrame(spin);
-  }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 }
 boot();

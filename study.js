@@ -228,6 +228,7 @@ Object.assign(ST, {
     renderSheet(); setSheet('peek'); refit();
     if (ST.looking() && ST.back) { const b = ST.back; ST.back = null; b(); return; }
     if (!quick && ST.mode === 'today') openToday();
+    startSpin();
   },
   startSet() {
     if (!S.items.length) return;
@@ -254,7 +255,7 @@ document.addEventListener('keydown', e => { if (!ST.on || e.repeat || !(e.key ==
 
 // ============================================================ Today
 function openToday() { $('#today').classList.remove('hidden'); D.placesReady.then(renderToday); autoSync(); SAT.warm(); }
-function closeToday() { dayShown = null; $('#today').classList.add('hidden'); ST.renderChip(); }
+function closeToday() { dayShown = null; $('#today').classList.add('hidden'); ST.renderChip(); startSpin(); }
 $('#todayBtn').addEventListener('click', openToday);
 $('#todayCard').addEventListener('click', openToday);
 $('#todayClose').addEventListener('click', closeToday);
