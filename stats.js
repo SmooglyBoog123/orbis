@@ -9,7 +9,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const median = a => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const dayTime = k => Date.parse(k + 'T12:00');
-const shortDate = t => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
+const shortDate = t => new Date(t).toLocaleDateString([], new Date(t).getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
 
 // ---- numbers
 // Latest result for every place met so far, from Orbis or MapTap, whichever is newer.
@@ -37,11 +37,13 @@ function mapTapStats() {
   const t = dayStart(Date.now()), days = Object.keys(L.daily).filter(k => L.daily[k]).sort();
   const span = (a, b) => days.filter(k => { const d = (t - dayStart(dayTime(k))) / DAY; return d > a - 0.5 && d < b - 0.5; }).map(k => L.daily[k]);
   const cur = span(0, SPAN), old = span(SPAN, 2 * SPAN);
-  const line = [];
-  for (const k of days) {
-    const e = dayTime(k), w = days.filter(x => { const d = (e - dayTime(x)) / DAY; return d > -0.5 && d < SPAN - 0.5; });
-    if (w.length >= 7) line.push({ t: e, v: mean(w.map(x => L.daily[x][0])) });
-  }
+  const line = [], at = days.map(dayTime);
+  let from = 0, sum = 0;
+  days.forEach((k, i) => {
+    sum += L.daily[k][0];
+    while ((at[i] - at[from]) / DAY >= SPAN - 0.5) sum -= L.daily[days[from++]][0];
+    if (i - from >= 6) line.push({ t: at[i], v: sum / (i - from + 1) });
+  });
   const big = a => a.reduce((n, x) => n + x[1], 0);
   return { n: cur.length, avg: line.length && t - dayStart(line[line.length - 1].t) < 2 * DAY ? line[line.length - 1].v : mean(cur.map(x => x[0])), was: old.length >= 10 ? mean(old.map(x => x[0])) : null, big: big(cur), bigWas: old.length >= 10 ? big(old) : null, line };
 }
@@ -141,6 +143,7 @@ function renderStats() {
       const mc = card('MapTap', Math.round(m.avg), '30-day average', change(m.avg, m.was, 1, d => Math.round(d) + ' vs month before'));
       if (m.line.length > 1) mc.append(lineChart(m.line, x => String(Math.round(x)), 'MapTap 30-day average'));
       mc.append(rowOf('Misses over 1,000 km', m.big, m.bigWas != null ? 'was ' + m.bigWas : ''));
+      mc.append(friendsBlock(m.avg));
       box.append(mc);
     } else if (!mtKey.get()) { const mc = card('MapTap'); mc.append(el('p', 'snote', 'Connect MapTap in Today to see your scores here.')); box.append(mc); }
     // 3 satellite taps
@@ -156,6 +159,19 @@ function renderStats() {
     const c = card('Places known', known, 'of ' + mine.length + ' met');
     const bar = el('div', 'sbar'), f = el('i'); f.style.width = (mine.length ? known / mine.length * 100 : 0) + '%'; bar.append(f); c.append(bar);
     box.append(c);
+  }
+  // your daily-game guesses in this country
+  const dg = v.lvl === 2 ? guessesIn(v.country) : [];
+  if (dg.length) {
+    const c = card('Daily guesses', dg.length, 'in MapTap\u2019s daily game');
+    if (dg.length > 2) c.append(lineChart(dg.map(t => ({ t: dayTime(t.day), v: kmOrGuess(t) })), fmtKm, 'Distance off'));
+    const b = el('button', 'smore', 'See them on the globe'); b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>');
+    b.addEventListener('click', () => {
+      const wasToday = !$('#today').classList.contains('hidden'), top = $('#stBody').scrollTop;
+      $('#today').classList.add('hidden'); closeStats();
+      ST.startHist([{ name: v.title, sub: 'Daily guesses', tries: dg, sel: dg.length - 1, all: true }], 0, () => { if (wasToday) { $('#today').classList.remove('hidden'); renderToday(); } $('#history').classList.remove('hidden'); renderStats(); $('#stBody').scrollTop = top; });
+    });
+    c.append(b); box.append(c);
   }
   // 4 quizzes
   const q = quizStats(v);

@@ -206,7 +206,7 @@ function refreshCities() {
 }
 // after a sync: add what is new and refresh what is on screen
 function showExtras() {
-  if (addExtras()) refreshCities();
+  if (addExtras()) { guessIdx = null; refreshCities(); }
   fillPop();
 }
 
@@ -231,8 +231,9 @@ async function mtSync(force) {
     const j = await mtFetch(q);
     const got = applyPlaces(j.places || [], first, t);
     if (j.player && j.player.nickname) L.nick = j.player.nickname;
+    if (GS.me !== L.nick) { if (GS.me) GS.d = {}; GS.me = L.nick; }          // another account: start its guesses afresh
     for (const day of [dayKey(t), dayKey(t - DAY)]) got.places += await syncDaily(day);
-    L.sync = t; showExtras(); snapDay(); saveL(); fillDaily();
+    L.sync = t; showExtras(); snapDay(); saveL(); saveG(); fillPast();
     MT.last = got;
     return got;
   } catch (e) { MT.err = e instanceof TypeError ? 'Offline' : e.message; return false; }
@@ -257,36 +258,18 @@ function noteTaps(day, rounds) {
 }
 function roundsOf(j) { return [j, j.game, j.daily, j.score, j.result].map(x => x && x.rounds).find(Array.isArray) || []; }
 // Keep a day's MapTap total and its big misses for the stats page.
-function noteDaily(day, j, rounds) {
+function dailyTotal(j, rounds) {
   const W = [1, 1, 2, 3, 3], g = j.game || j.daily || j.result || {};
   let s = num(j.score, j.finalScore, j.total, j.totalScore, g.score, g.finalScore, g.total);
   if (s == null && rounds.length === 5) { const p = rounds.map(r => num(r.score, r.points)); if (p.every(x => x != null)) s = p.reduce((a, x, i) => a + x * W[i], 0); }
-  if (s == null || s < 0 || s > 1000) return false;
+  return s == null || s < 0 || s > 1000 ? null : s;
+}
+function noteDaily(day, j, rounds) {
+  const s = dailyTotal(j, rounds);
+  if (s == null) return false;
   L.daily[day] = [Math.round(s), rounds.filter(r => { const km = num(r.distance, r.distanceKm, r.km); return km != null ? km > 1000 : num(r.score, r.points) < 81; }).length, 1];
   noteTaps(day, rounds);
   return true;
-}
-// Fill in past daily scores once, slowly (MapTap allows 60 requests a minute), newest first, up to 120 days.
-let dailyBusy = false;
-async function fillDaily() {
-  if (dailyBusy || !L.nick || !mtKey.get()) return;
-  dailyBusy = true;
-  let empty = 0;
-  try {
-    for (let i = 2; i <= 120 && empty < 12; i++) {
-      const day = dayKey(addDays(Date.now(), -i) + DAY / 2);
-      // recent days saved before taps were kept (no third value) are read once more
-      const had = L.daily[day];
-      if (had !== undefined && !(had && had.length < 3 && i <= 35)) { empty = L.daily[day] ? 0 : empty + 1; continue; }
-      if (document.visibilityState !== 'visible') break;
-      let ok = false;
-      try { const j = await mtFetch('score?nickname=' + encodeURIComponent(L.nick) + '&day=' + day); ok = noteDaily(day, j, roundsOf(j)); }
-      catch (e) { if (!/MapTap error 4/.test(e.message)) break; }     // offline or busy: carry on next time
-      if (ok) empty = 0; else if (had) L.daily[day] = [had[0], had[1], 0]; else { empty++; L.daily[day] = 0; }
-      if (i % 10 === 0) saveL();
-      await new Promise(r => setTimeout(r, 1300));
-    }
-  } finally { dailyBusy = false; saveL(); if (window.renderStats && !$('#history').classList.contains('hidden') && stScope) renderStats(); }
 }
 // Second route for the daily game itself, in case the places list does not have it yet.
 // The reply's exact field names are not documented, so several likely ones are accepted; anything odd is skipped.
@@ -297,14 +280,16 @@ async function syncDaily(day) {
     const j = await mtFetch('score?nickname=' + encodeURIComponent(L.nick) + '&day=' + day);
     const rounds = roundsOf(j);
     noteDaily(day, j, rounds);
-    for (const r of rounds) {
+    await keepGuesses(day, j);
+    const rows = GS.d[day] || [];
+    for (const [i, r] of rounds.entries()) {
       const o = [r.place, r.location, r.target, r.answer, r.city].find(x => x && typeof x === 'object');
       const name = [r.place, r.cityName, r.name, r.location, r.city, o && o.name, o && o.place].find(x => typeof x === 'string' && x);
       const score = num(r.score, r.points);
       if (!name || score == null || score > 100) continue;
       let [lat, lng] = spot(o);
       if (lat == null) { lat = num(r.cityLat, r.placeLat, r.targetLat, r.lat); lng = num(r.cityLng, r.placeLng, r.targetLng, r.lng); }
-      if (lat == null || lng == null) { const q = await mtFetch('location?name=' + encodeURIComponent(name)); [lat, lng] = spot(q); if (lat == null) [lat, lng] = spot(q.location || q.place); }
+      if (lat == null || lng == null) { const w = rows.find(x => x[8] === i); if (w) [lat, lng] = [w[2], w[3]]; }     // already looked up
       if (lat == null || lng == null) continue;
       const id = idFor(name, lat, lng), old = L.mt[id];
       if (old && old.t >= dayStart(Date.parse(day + 'T12:00'))) continue;       // the places list already had it
@@ -312,6 +297,7 @@ async function syncDaily(day) {
       n += applyPlaces([{ place: name, lat, lng, plays: p + 1, averageScore: ((old ? old.v * p : 0) + score) / (p + 1), lastScore: score, lastPlayed: new Date().toISOString() }], false, Date.now()).places;
     }
     noteTaps(day, rounds);        // again, now that places new to Orbis exist
+    guessIdx = null;
   } catch (e) { /* no game that day, or a reply this does not understand: the places list is still the main route */ }
   return n;
 }

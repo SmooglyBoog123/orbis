@@ -19,7 +19,7 @@ function dueText(u) {
 Object.assign(ST, {
   begin(mode, queue, home) {
     closeOpts(); hideCallout(); S.sel = null; markRow(); stopMotion();
-    Object.assign(ST, { on: true, mode, q: queue, i: -1, pin: null, shown: null, home: home || null, sum: 0, count: 0, missed: [], t0: now(), again_: {}, view: S.view, set: S.set });
+    Object.assign(ST, { on: true, barH: 0, mode, q: queue, i: -1, pin: null, shown: null, home: home || null, sum: 0, count: 0, missed: [], t0: now(), again_: {}, view: S.view, set: S.set });
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
     document.body.classList.add('sat');
     S.globe = true; S.live = false; S.moving = false; S.scene = null;
@@ -55,6 +55,7 @@ Object.assign(ST, {
     request();
   },
   tap(x, y) {
+    if (ST.mode === 'hist') { ST.tapHist(x, y); return; }
     if (ST.shown || !ST.cur) return;
     const c = S.cam;
     if (Math.hypot(x - c.x, y - c.y) > c.k * 0.995) return;
@@ -98,7 +99,7 @@ Object.assign(ST, {
   // ---- looking back at misses (from the stats page): same globe and markers, nothing is scored
   startReview(list, i, back) {
     closeOpts(); hideCallout(); S.sel = null; markRow(); stopMotion();
-    Object.assign(ST, { on: true, mode: 'review', q: list, i: i - 1, back, view: S.view, set: S.set, home: null });
+    Object.assign(ST, { on: true, barH: 0, mode: 'review', q: list, i: i - 1, back, view: S.view, set: S.set, home: null });
     document.body.classList.add('sat');
     S.globe = true; S.live = false; S.moving = false; S.scene = null;
     for (const s of ['#back', '#searchBtn', '#todayBtn']) $(s).classList.add('hidden');
@@ -132,8 +133,10 @@ Object.assign(ST, {
     $('#tbAsk').classList.toggle('hidden', !!s); $('#tbShow').classList.toggle('hidden', !s);
     for (const b of ['#tbGuess', '#tbSure']) $(b).classList.toggle('off', !ST.pin);
     $('#tbMap').classList.toggle('hidden', ST.mode !== 'review');
-    $('#tbNext').textContent = ST.mode === 'review' && ST.i === ST.q.length - 1 ? 'Done' : 'Next';
+    $('#tbNext').textContent = ST.looking() && ST.i === ST.q.length - 1 ? 'Done' : 'Next';
+    $('#tbLine').classList.add('hidden');
     if (!s) return;
+    if (ST.mode === 'hist') { ST.barHist(); return; }
     if (ST.mode === 'review') {
       const m = ST.q[ST.i], pt = $('#tbPts');
       $('#tbKm').textContent = m.km == null ? 'Real spot' : fmtKm(m.km) + (m.tap ? ' ' + bearing(s.at, m.tap) + ' of it' : ' off');
@@ -170,11 +173,12 @@ Object.assign(ST, {
       c.lineJoin = 'round'; c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 3.4; c.stroke();
       c.strokeStyle = '#f3cf57'; c.lineWidth = 1.6; c.stroke();
     }
+    const dot = (p, r, fill) => { c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fillStyle = fill; c.fill(); c.lineWidth = r < 6 ? 1.4 : 2.4; c.strokeStyle = '#fff'; c.stroke(); };
+    if (ST.mode === 'hist') { if (s) ST.drawHist(c, path, spot, dot); return; }
     if (s && ST.pin) {
       c.beginPath(); path.context(c)({ type: 'LineString', coordinates: [ST.pin, s.at] });
       c.setLineDash([5, 5]); c.strokeStyle = '#fff'; c.lineWidth = 1.8; c.stroke(); c.setLineDash([]);
     }
-    const dot = (p, r, fill) => { c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fillStyle = fill; c.fill(); c.lineWidth = 2.4; c.strokeStyle = '#fff'; c.stroke(); };
     if (ST.pin) {
       const p = spot(ST.pin);
       if (p) {
@@ -216,13 +220,13 @@ Object.assign(ST, {
   quit(quick) {
     clearInterval(ST.timer);
     stopMotion();
-    ST.on = false; ST.cur = null; ST.shown = null; ST.pin = null;
+    ST.on = false; ST.barH = 0; ST.cur = null; ST.shown = null; ST.pin = null;
     document.body.classList.remove('sat');
     $('#rAgain').textContent = 'Again';
     for (const s of ['#hud', '#tapbar', '#result']) $(s).classList.add('hidden');
     for (const s of ['#searchBtn', '#todayBtn']) $(s).classList.remove('hidden');
     renderSheet(); setSheet('peek'); refit();
-    if (ST.mode === 'review' && ST.back) { const b = ST.back; ST.back = null; b(); return; }
+    if (ST.looking() && ST.back) { const b = ST.back; ST.back = null; b(); return; }
     if (!quick && ST.mode === 'today') openToday();
   },
   startSet() {
@@ -244,7 +248,7 @@ Object.assign(ST, {
 });
 $('#tbSure').addEventListener('click', () => ST.answer(false));
 $('#tbGuess').addEventListener('click', () => ST.answer(true));
-$('#tbNext').addEventListener('click', () => { stopMotion(); if (ST.mode === 'review') ST.nextMiss(); else ST.next(); });
+$('#tbNext').addEventListener('click', () => { stopMotion(); if (ST.mode === 'review') ST.nextMiss(); else if (ST.mode === 'hist') ST.nextHist(); else ST.next(); });
 $('#tbMap').addEventListener('click', () => { const c = ST.q[ST.i].city; ST.back = null; ST.quit(true); jumpTo(c); });
 document.addEventListener('keydown', e => { if (!ST.on || e.repeat || !(e.key === 'Enter' || e.key === ' ')) return; if (ST.shown) { e.preventDefault(); $('#tbNext').click(); } else if (ST.pin) { e.preventDefault(); ST.answer(false); } });
 
@@ -288,8 +292,7 @@ function renderMt() {
   $('#mtWho').textContent = L.nick || 'MapTap';
   $('#mtState').textContent = MT.busy ? 'Syncing…' : MT.err ? MT.err : L.sync ? 'Synced ' + agoText(L.sync) : '';
   $('#mtState').classList.toggle('bad', !MT.busy && !!MT.err);
-  const last = Object.values(L.mt).filter(m => m.t && m.z != null).sort((a, b) => b.t - a.t).slice(0, 6);
-  $('#mtLast').textContent = last.length ? 'Latest: ' + last.map(m => m.n + ' ' + Math.round(m.z)).join(', ') : '';
+  showPast(); renderGame();
 }
 async function runSync(force) {
   const p = mtSync(force); renderMt();
@@ -298,7 +301,7 @@ async function runSync(force) {
   if (got && got.places) toast(got.places + ' places from MapTap');
   return got;
 }
-function autoSync() { if (mtKey.get()) runSync(false); }
+function autoSync() { if (mtKey.get()) { runSync(false); fillPast(); } }
 $('#mtForm').addEventListener('submit', async e => {
   e.preventDefault();
   const v = $('#mtKey').value.trim(); if (!v) return;
@@ -375,7 +378,7 @@ $('#gmSave').addEventListener('click', () => {
 
 // ---- backup (never includes the MapTap key)
 $('#bkSave').addEventListener('click', async () => {
-  const name = 'orbis-' + dayKey(Date.now()) + '.json', blob = new Blob([JSON.stringify({ app: 'orbis', v: 1, learn: L, quiz: store.s })], { type: 'application/json' });
+  const name = 'orbis-' + dayKey(Date.now()) + '.json', blob = new Blob([JSON.stringify({ app: 'orbis', v: 1, learn: L, quiz: store.s, guess: GS })], { type: 'application/json' });
   const file = new File([blob], name, { type: 'application/json' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -388,6 +391,7 @@ $('#bkFile').addEventListener('change', async e => {
     if (j.app !== 'orbis' || !j.learn || typeof j.learn.cards !== 'object') throw 0;
     for (const k in L) delete L[k];
     Object.assign(L, { cards: {}, mt: {}, log: {}, min: 20, sec: 14 }, j.learn); historyL(); migrateL(); showExtras(); saveL();
+    if (j.guess && j.guess.d) { GS.d = j.guess.d; GS.f = j.guess.f || []; GS.me = j.guess.me; guessIdx = null; saveG(); }
     if (j.quiz) { store.s.best = j.quiz.best || {}; store.s.hist = j.quiz.hist || []; store.save(); }
     renderToday(); renderSheet(); toast('Backup restored');
   } catch (x) { toast('That file isn’t an Orbis backup'); }

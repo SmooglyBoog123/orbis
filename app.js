@@ -354,7 +354,7 @@ function resize() {
   request();
 }
 function availRect() {
-  const top = S.top, bottom = ST.on ? 150 + safeBottom() : Q.on ? (Q.mode === 'type' ? S.kb + 76 + safeBottom() : 16 + safeBottom()) : S.bottom;
+  const top = S.top, bottom = ST.on ? (ST.barH || 150) + safeBottom() : Q.on ? (Q.mode === 'type' ? S.kb + 76 + safeBottom() : 16 + safeBottom()) : S.bottom;
   return { x: 0, y: top, w: S.W, h: Math.max(120, S.H - top - bottom) };
 }
 function safeBottom() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sbpx')) || 0; }
