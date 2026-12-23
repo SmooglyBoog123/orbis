@@ -1027,11 +1027,17 @@ function shapeAt(part, bx, by) {
   }
   return null;
 }
+// Is this point on the earth at all? Past the edge, the projection answers with the nearest point on the rim,
+// so a tap in the empty space would count as whatever lies there. The far-part boxes are maps of their own.
+function onEarth(sx, sy) {
+  const sc = S.scene; if (!sc) return false;
+  const T = S.T, bx = (sx - T.tx) / T.s, by = (sy - T.ty) / T.s, part = partAt(bx, by), o = sc.proj.translate();
+  return !!part && (!!part.rect || Math.hypot(bx - o[0], by - o[1]) <= sc.proj.scale() + 4 / T.s);
+}
 // What is under a tap: dots, small-place rings, then shapes (with a little slack around the finger).
 function hitAt(sx, sy, opts = {}) {
-  const sc = S.scene; if (!sc) return null;
-  const T = S.T, bx = (sx - T.tx) / T.s, by = (sy - T.ty) / T.s;
-  const part = partAt(bx, by); if (!part) return null;
+  if (!onEarth(sx, sy)) return null;
+  const T = S.T, bx = (sx - T.tx) / T.s, by = (sy - T.ty) / T.s, part = partAt(bx, by);
   if (isDotSet(S.set)) {
     let best = null, bd = opts.radius || 24;
     for (const d of part.dots) { const x = d.x * T.s + T.tx, y = d.y * T.s + T.ty, dd = Math.hypot(x - sx, y - sy); if (dd < bd) { bd = dd; best = d.f; } }
@@ -1485,7 +1491,7 @@ function miss(tapped, at) {
 }
 function flashHud(k) { const h = $('#hud'); h.classList.remove('flash-ok', 'flash-bad'); void h.offsetWidth; h.classList.add('flash-' + k); clearTimeout(flashHud.t); flashHud.t = setTimeout(() => h.classList.remove('flash-' + k), 450); }
 function quizTap(x, y) {
-  if (Q.mode !== 'click' || Q.lock || !Q.cur) return;
+  if (Q.mode !== 'click' || Q.lock || !Q.cur || !onEarth(x, y)) return;
   const dots = isDotSet(S.set);
   if (dots && !Q.outlines) {
     // no dots shown: the tap must land near the place
