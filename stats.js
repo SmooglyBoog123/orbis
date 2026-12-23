@@ -143,9 +143,10 @@ function renderStats() {
       const mc = card('MapTap', Math.round(m.avg), '30-day average', change(m.avg, m.was, 1, d => Math.round(d) + ' vs month before'));
       if (m.line.length > 1) mc.append(lineChart(m.line, x => String(Math.round(x)), 'MapTap 30-day average'));
       mc.append(rowOf('Misses over 1,000 km', m.big, m.bigWas != null ? 'was ' + m.bigWas : ''));
-      mc.append(friendsBlock(m.avg));
       box.append(mc);
     } else if (!mtKey.get()) { const mc = card('MapTap'); mc.append(el('p', 'snote', 'Connect MapTap in Today to see your scores here.')); box.append(mc); }
+    // friends: their own card, so it shows even when no MapTap total could be read
+    if (mtKey.get() || GS.f.length) { const fc = card('Friends'); fc.id = 'frCard'; fc.append(friendsBlock(m.avg)); box.append(fc); }
     // 3 satellite taps
     const s = tapStats(), sc = card('Satellite taps');
     if (s.cur.n >= 10) {

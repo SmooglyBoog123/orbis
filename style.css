@@ -323,7 +323,8 @@ body.sat { background: #090f1a; --glass: rgba(255, 255, 255, .94); }
 .hdot { fill: #8a978f; stroke: none; } .hdot.on { fill: #ef7a3c; stroke: #fff; stroke-width: 2; }
 .smore { width: 100%; display: flex; justify-content: space-between; align-items: center; min-height: 44px; margin: 6px 0 -8px; font-size: 15px; font-weight: 600; color: var(--accent); }
 /* friends */
-.frbox { margin: 10px 0 -8px; border-top: .5px solid var(--line); }
+.frbox { margin: 4px 0 -8px; }
+.frrow + .frrow { border-top: .5px solid var(--line); }
 .frrow { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; color: var(--ink2); text-align: left; }
 .frrow .frn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .frrow.me .frn { color: var(--ink); font-weight: 650; }

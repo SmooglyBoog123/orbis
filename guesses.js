@@ -200,7 +200,12 @@ async function addFriend(name) {
   GS.f.push(f); saveG(); fillPast();
   return '';
 }
-// Rows at the bottom of the MapTap card in Stats.
+// From Today: straight to the Friends card, with the name field open if there is nobody yet.
+$('#mtFriends').addEventListener('click', () => {
+  openStats(V_world());
+  D.placesReady.then(() => { const c = $('#frCard'); if (!c) return; c.scrollIntoView({ block: 'center' }); if (!GS.f.length) c.querySelector('.textbtn').click(); });
+});
+// The Friends card in Stats.
 function friendsBlock(mine) {
   const box = el('div', 'frbox');
   if (GS.f.length) {
@@ -346,6 +351,7 @@ function triesLine(tries, onPick) {
 
 // ============================================================ last daily game, in Today
 function renderGame() {
+  $('#mtFriends').textContent = GS.f.length ? 'Friends' : 'Add friend';
   const box = $('#mtGame'), g = mtKey.get() ? lastGame() : null;
   box.classList.toggle('hidden', !g); box.replaceChildren();
   if (!g || $('#today').classList.contains('hidden')) return;

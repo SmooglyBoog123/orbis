@@ -261,6 +261,7 @@ function roundsOf(j) { return [j, j.game, j.daily, j.score, j.result].map(x => x
 function dailyTotal(j, rounds) {
   const W = [1, 1, 2, 3, 3], g = j.game || j.daily || j.result || {};
   let s = num(j.score, j.finalScore, j.total, j.totalScore, g.score, g.finalScore, g.total);
+  if (s != null && (s < 0 || s > 1000)) s = null;
   if (s == null && rounds.length === 5) { const p = rounds.map(r => num(r.score, r.points)); if (p.every(x => x != null)) s = p.reduce((a, x, i) => a + x * W[i], 0); }
   return s == null || s < 0 || s > 1000 ? null : s;
 }
