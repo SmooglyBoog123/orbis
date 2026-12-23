@@ -164,35 +164,35 @@ Object.assign(ST, {
       setCull(null); FCULL = null;
       c.fillStyle = '#7d9a70'; c.fill(part.ctx);
     }
-    c.beginPath(); c.arc(cam.x, cam.y, cam.k + 1, 0, 7); c.strokeStyle = 'rgba(150,200,255,.35)'; c.lineWidth = 2.5; c.stroke();
+    c.beginPath(); c.arc(cam.x, cam.y, cam.k + 1, 0, 7); c.strokeStyle = PC.ring; c.lineWidth = 2.5; c.stroke();
     const s = ST.shown;
     const spot = (g) => d3.geoDistance(g, [cam.lon, cam.lat]) < 1.56 ? proj(g) : null;
     if (s && s.co) {
       setCull(null);
       c.beginPath(); path.context(c)(geomOf(s.co, lvFor(cam.k)));
       c.lineJoin = 'round'; c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 3.4; c.stroke();
-      c.strokeStyle = '#f3cf57'; c.lineWidth = 1.6; c.stroke();
+      c.strokeStyle = PC.out; c.lineWidth = 1.6; c.stroke();
     }
-    const dot = (p, r, fill) => { c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fillStyle = fill; c.fill(); c.lineWidth = r < 6 ? 1.4 : 2.4; c.strokeStyle = '#fff'; c.stroke(); };
+    const dot = (p, r, fill) => { c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fillStyle = fill; c.fill(); c.lineWidth = r < 6 ? 1.4 : 2.4; c.strokeStyle = PC.edge; c.stroke(); };
     if (ST.mode === 'hist') { if (s) ST.drawHist(c, path, spot, dot); return; }
     if (s && ST.pin) {
       c.beginPath(); path.context(c)({ type: 'LineString', coordinates: [ST.pin, s.at] });
-      c.setLineDash([5, 5]); c.strokeStyle = '#fff'; c.lineWidth = 1.8; c.stroke(); c.setLineDash([]);
+      c.setLineDash([5, 5]); c.strokeStyle = PC.edge; c.lineWidth = 1.8; c.stroke(); c.setLineDash([]);
     }
     if (ST.pin) {
       const p = spot(ST.pin);
       if (p) {
         if (!s) { c.beginPath(); c.arc(p[0], p[1], 17, 0, 7); c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 1.6; c.stroke(); }
-        dot(p, 6.5, '#ef7a3c');
+        dot(p, 6.5, PC.guess);
       }
     }
     if (s) {
       const p = spot(s.at);
       if (p) {
-        dot(p, 7.5, '#2fbf63');
-        c.font = '600 15px -apple-system, system-ui, "Segoe UI", sans-serif'; c.textAlign = 'center';
-        c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = 'rgba(8,16,26,.8)'; c.strokeText(ST.cur.n, p[0], p[1] - 16);
-        c.fillStyle = '#fff'; c.fillText(ST.cur.n, p[0], p[1] - 16);
+        dot(p, 7.5, PC.real);
+        c.font = '600 15px ' + PC.font; c.textAlign = 'center';
+        c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = PC.halo; c.strokeText(ST.cur.n, p[0], p[1] - 16);
+        c.fillStyle = PC.word; c.fillText(ST.cur.n, p[0], p[1] - 16);
       }
     }
   },

@@ -1,0 +1,147 @@
+/* Orbis themes. themes.js puts t-atlas or t-school on the body; without either, nothing here applies. */
+#paper { display: none; }
+
+/* ================================================================ 1. Old atlas
+   Fell types (cut in the 1600s) for names and numbers, Alegreya for small text. Ink brown, oxblood, verdigris, ochre on worn paper. */
+.t-atlas {
+  --ink: #33241a; --ink2: #644c38; --ink3: #745b45; --accent: #7d2a1e; --accent-soft: rgba(125, 42, 30, .13); --line: rgba(72, 48, 28, .38); --glass: #f3e6c8;
+  --fell: "IM Fell English", Georgia, serif; --rule: 3px double rgba(51, 36, 26, .75);
+  font-family: Alegreya, Georgia, serif; font-feature-settings: "lnum"; color: var(--ink); background: #e6d3a6;
+}
+.t-atlas .glass, .t-atlas .overlay, .t-atlas #settings, .t-atlas #game { background: #f3e6c8 url(themes/paper.jpg); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.t-atlas.sat { background: #e6d3a6 url(themes/paper.jpg); --glass: #f3e6c8; }
+.t-atlas svg { stroke-width: 1.7; }
+/* floating pieces: brass-ring buttons and paper labels */
+.t-atlas .fab { box-shadow: 0 0 0 1.3px #4a3322, inset 0 0 0 3px #f3e6c8, inset 0 0 0 4px rgba(74, 51, 34, .75), 0 3px 8px rgba(60, 36, 16, .3); }
+.t-atlas .fab em { background: #96301f; color: #fbeecb; border-radius: 52% 46% 55% 45% / 48% 55% 45% 52%; height: 22px; min-width: 22px; line-height: 21px; font-size: 13px; box-shadow: inset 0 0 0 2px rgba(255, 220, 180, .22), 0 1px 3px rgba(60, 20, 8, .5); }
+.t-atlas .callout, .t-atlas .hud, .t-atlas .tapbar, .t-atlas .popover, .t-atlas .card, .t-atlas .typebar { border-radius: 1px; box-shadow: 0 0 0 1.2px #4a3322, inset 0 0 0 3px #f3e6c8, inset 0 0 0 4px rgba(74, 51, 34, .6), 0 5px 16px rgba(60, 36, 16, .35); }
+.t-atlas .callout { font-family: var(--fell); font-weight: 400; font-size: 21px; padding: 5px 12px 5px 18px; } .t-atlas .callout b { font-weight: 400; } .t-atlas .callout small { font-family: Alegreya; font-size: 13.5px; font-style: italic; }
+.t-atlas .toast { border-radius: 1px; background: #3b2a1d; color: #f8ebc8; font-size: 16px; }
+/* the sheet has a torn top edge */
+.t-atlas .sheet { border-radius: 0; }
+.t-atlas .sheet::before { content: ""; position: absolute; left: 0; right: 0; bottom: calc(100% - 1px); height: 11px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 11' preserveAspectRatio='none'%3E%3Cpath fill='%23f0e2c1' d='M0 11V6l9-2 7 2 11-4 13 3 8-1 10 4 12-5 9 2 15-3 7 4 12 1 11-4 14 2 8-3 12 5 9-1 13-4 10 3 8 2 14-5 11 3 9-1 12 4 10-3 13 1 7-4 12 4 11 1 9-3 14-2 8 4 13-1 10-4 11 5 9-2 13 2 8-4 12 1 8 3V11z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+.t-atlas .grab i { height: 1.5px; width: 54px; border-radius: 0; background: #4a3322; box-shadow: 0 4px 0 #4a3322; }
+.t-atlas .sh-title h1, .t-atlas .sv-bar h2 { font-family: var(--fell); font-weight: 400; font-size: 34px; letter-spacing: 0; line-height: 1.1; }
+.t-atlas .sh-title span { font-style: italic; font-size: 18px; font-weight: 400; }
+.t-atlas .sh-title .hist { background: none; box-shadow: inset 0 0 0 1.2px #4a3322; }
+/* tabs: chosen one in italic with a double rule */
+.t-atlas .seg { background: none; border-radius: 0; padding: 0; border-bottom: 1px solid var(--line); }
+.t-atlas .seg button { border-radius: 0; font-family: var(--fell); font-weight: 400; font-size: 19px; height: 36px; }
+.t-atlas .seg button.on { background: none; box-shadow: none; font-style: italic; color: var(--accent); border-bottom: 3px double var(--accent); }
+.t-atlas .seg.small { border: 0; } .t-atlas .seg.small button { font-size: 18px; height: 32px; }
+/* printed plates for actions */
+.t-atlas .tcard, .t-atlas .tdhero { background: #42301f url(themes/plate.jpg); color: #f6e8c4; border-radius: 1px; box-shadow: inset 0 0 0 4px #42301f, inset 0 0 0 5px rgba(246, 232, 196, .5); }
+.t-atlas .tcard { height: 52px; padding: 0 16px; } .t-atlas .tcard b { font-family: var(--fell); font-weight: 400; font-size: 22px; }
+.t-atlas .mode, .t-atlas .btn.primary, .t-atlas .btn.guess { border-radius: 1px; background: #7d2a1e; color: #fbeecb; box-shadow: inset 0 0 0 3px #7d2a1e, inset 0 0 0 4px rgba(251, 238, 203, .5); font-family: var(--fell); font-weight: 400; font-size: 21px; }
+.t-atlas .btn.guess { background: #95590f; box-shadow: inset 0 0 0 3px #95590f, inset 0 0 0 4px rgba(251, 238, 203, .5); }
+.t-atlas .mode b, .t-atlas .actions:has(.mode[data-mode="sat"]:not(.hidden)) .mode b { font-weight: 400; font-size: 20px; } .t-atlas .mode small { font-family: Alegreya, serif; font-size: 15px; font-weight: 500; opacity: .9; }
+.t-atlas .btn:not(.primary):not(.guess) { border-radius: 1px; background: none; box-shadow: inset 0 0 0 1.2px #4a3322; font-family: var(--fell); font-weight: 400; font-size: 21px; }
+.t-atlas .actions .iconbtn { border-radius: 1px; background: none; box-shadow: inset 0 0 0 1.2px #4a3322; } .t-atlas .iconbtn { color: var(--ink); }
+.t-atlas .textbtn { font-family: var(--fell); font-size: 20px; font-style: italic; } .t-atlas .td .textbtn { font-size: 19px; }
+/* reading pages: rules, not boxes */
+.t-atlas .sv-bar { border-bottom: var(--rule); }
+.t-atlas .sec { font-family: var(--fell); font-weight: 400; font-size: 24px; text-transform: none; letter-spacing: 0; color: var(--ink); } .t-atlas .sec b { font-weight: 400; font-style: italic; font-family: Alegreya; font-size: 17px; }
+.t-atlas .scard { background: none; box-shadow: none; border-radius: 0; border-bottom: var(--rule); padding: 8px 0 20px; margin-bottom: 14px; }
+.t-atlas .stitle { font-family: var(--fell); font-weight: 400; font-size: 24px; } .t-atlas .sbig b { font-family: var(--fell); font-weight: 400; font-size: 50px; line-height: 1; } .t-atlas .sbig span { font-size: 17px; font-style: italic; }
+.t-atlas .schg { font-size: 15px; font-style: italic; font-weight: 500; } .t-atlas .schg.up, .t-atlas .s-hi b, .t-atlas .chip.s-hi, .t-atlas .tpts.s-hi { color: #2b5c43; } .t-atlas .schg.down, .t-atlas .s-lo b, .t-atlas .chip.s-lo, .t-atlas .tpts.s-lo { color: #96301f; } .t-atlas .s-mid b, .t-atlas .chip.s-mid, .t-atlas .tpts.s-mid { color: #7f5207; }
+.t-atlas .sline { stroke: #96301f; stroke-width: 2.2; stroke-dasharray: 7 5; } .t-atlas .sdot { fill: #96301f; stroke: #f3e6c8; } .t-atlas .sax { stroke: rgba(51, 36, 26, .6); } .t-atlas .stxt { font-size: 13.5px; }
+.t-atlas .hpath { stroke: #644c38; stroke-dasharray: 5 4; } .t-atlas .hdot { fill: #644c38; } .t-atlas .hdot.on { fill: #a5301f; stroke: #f3e6c8; }
+.t-atlas .sline2, .t-atlas .frrow, .t-atlas .row, .t-atlas .opt, .t-atlas .srow2 { font-size: 18px; } .t-atlas .sval b { font-size: 20px; font-weight: 600; } .t-atlas .sval small, .t-atlas .snote { font-size: 15.5px !important; font-style: italic; }
+.t-atlas .sbar { height: 11px; border-radius: 0; background: none; box-shadow: inset 0 0 0 1px #4a3322; } .t-atlas .sbar i, .t-atlas .tdweek i { border-radius: 0; background: repeating-linear-gradient(135deg, #4a3322 0 1.6px, #cdb98c 1.6px 4.2px); box-shadow: inset 0 0 0 1px #4a3322; }
+.t-atlas .row em { font-size: 16px; font-style: italic; } .t-atlas .row.sel { background: rgba(201, 161, 58, .3); }
+.t-atlas .scores, .t-atlas .tdbox, .t-atlas .tdstats div { background: none; border-radius: 0; } .t-atlas .scores { margin: 0; } .t-atlas .srow { padding-left: 16px; } .t-atlas .srow > span { font-size: 19px; font-weight: 500; }
+.t-atlas .pill, .t-atlas .pill.s-hi, .t-atlas .pill.s-mid, .t-atlas .pill.s-lo { border-radius: 1px; background: rgba(255, 250, 232, .45); box-shadow: inset 0 0 0 1px rgba(74, 51, 34, .6); } .t-atlas .pill b { font-size: 17px; font-weight: 600; }
+.t-atlas .chip, .t-atlas .chip.s-hi, .t-atlas .chip.s-mid, .t-atlas .chip.s-lo { background: none; border-radius: 50%; border: 1.6px solid currentColor; padding: 3px 9px; font-size: 16px; font-weight: 700; transform: rotate(-4deg); }
+.t-atlas .tdhero > b { font-family: var(--fell); font-weight: 400; font-size: 84px; letter-spacing: 0; } .t-atlas .tdhero > small { font-size: 18px; font-style: italic; font-weight: 400; color: #dcc79c; } .t-atlas .tdhero { padding: 20px 18px 18px; }
+.t-atlas .mtgame { background: rgba(255, 250, 232, .4); border-radius: 0; box-shadow: 0 0 0 1px #4a3322; } .t-atlas .gmhead { font-family: var(--fell); font-weight: 400; font-size: 20px; } .t-atlas .gmhead b { font-weight: 400; font-size: 25px; } .t-atlas .gmday { min-width: 116px; }
+.t-atlas .gmrow b, .t-atlas .smiss b, .t-atlas .hrow .ht b, .t-atlas .rlist span { font-family: var(--fell); font-weight: 400; font-size: 21px; line-height: 1.15; } .t-atlas .gmrow small, .t-atlas .smiss small, .t-atlas .hrow small, .t-atlas .rlist small, .t-atlas .mtrow small { font-size: 15px !important; font-style: italic; } .t-atlas .gmrow { min-height: 54px; }
+.t-atlas .hrow .hs b { font-family: var(--fell); font-weight: 400; font-size: 28px; }
+.t-atlas .tdstats b { font-family: var(--fell); font-weight: 400; font-size: 36px; } .t-atlas .tdstats small, .t-atlas .tdweek small, .t-atlas .tdweek b { font-size: 14.5px; color: var(--ink2); }
+.t-atlas .mtrow b { font-family: var(--fell); font-weight: 400; font-size: 22px; } .t-atlas .mtpast, .t-atlas .smore { font-size: 16px; }
+/* quiz */
+.t-atlas .prompt { font-family: var(--fell); font-weight: 400; font-size: 29px; letter-spacing: 0; line-height: 1; } .t-atlas .prompt small { font-family: Alegreya; font-size: 15.5px; font-style: italic; font-weight: 400; } .t-atlas .meta { font-size: 15px; font-weight: 500; }
+.t-atlas .tbtop b { font-family: var(--fell); font-weight: 400; font-size: 23px; } .t-atlas .tpts { font-family: var(--fell); font-weight: 400; font-size: 34px; line-height: 1; } .t-atlas #tbInfo { font-size: 16px; font-style: italic; font-weight: 400; }
+.t-atlas .modal { background: rgba(51, 34, 20, .45); } .t-atlas .rscore { font-family: var(--fell); font-weight: 400; font-size: 84px; letter-spacing: 0; } .t-atlas .rmeta { font-size: 17px; font-style: italic; font-weight: 400; }
+.t-atlas .btn.off { opacity: .45; }
+/* figures: Fell only has old-style ones, where 1 looks like I and 0 like o, so numbers use Alegreya */
+.t-atlas .sbig b, .t-atlas .tdhero > b, .t-atlas .tdstats b, .t-atlas .tpts, .t-atlas .gmhead, .t-atlas .hrow .hs b, .t-atlas .rscore, .t-atlas .seg.small button, .t-atlas .tbtop b { font-family: Alegreya, Georgia, serif; font-weight: 500; }
+.t-atlas .gmhead b { font-weight: 600; } .t-atlas .tdhero > b, .t-atlas .rscore { font-size: 78px; }
+
+/* ================================================================ 2. Classroom wall map
+   League Gothic for names and numbers, Jost for text. Ink black on white, with the map's five country colours doing the work. */
+.t-school {
+  --ink: #1f1e1c; --ink2: #4f4d48; --ink3: #6a6760; --accent: #1c6282; --accent-soft: rgba(28, 98, 130, .12); --line: rgba(31, 30, 28, .85); --glass: #fffef8;
+  --big: "League Gothic", Impact, sans-serif; --bands: linear-gradient(90deg, #d63d2b 0 20%, #f7c62f 20% 40%, #3a9150 40% 60%, #2b72b8 60% 80%, #ef8f3b 80%);
+  font-family: Jost, Futura, sans-serif; color: var(--ink); background: #f4c43c;
+}
+.t-school .glass, .t-school .overlay, .t-school #settings, .t-school #game { background: #fffef8; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.t-school.sat { background: #1f1e1c; --glass: #fffef8; }
+.t-school .fab { background: #1f1e1c; color: #fff; } .t-school .fab em { background: #d63d2b; font-family: Jost; }
+.t-school .callout { border-radius: 0; background: #1f1e1c; color: #fff; font-family: var(--big); font-weight: 400; font-size: 27px; text-transform: uppercase; letter-spacing: .02em; padding: 4px 10px 4px 18px; } .t-school .callout b { font-weight: 400; line-height: 1; } .t-school .callout small { font-family: Jost; text-transform: none; letter-spacing: 0; color: #f7c62f; font-size: 13px; } .t-school .callout svg { color: #fff; }
+.t-school .toast { border-radius: 0; background: #1f1e1c; }
+/* the sheet is the map key: a strip of the map's colours, then big names */
+.t-school .sheet { border-radius: 0; } .t-school .sheet::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 8px; background: var(--bands); }
+.t-school .grab { height: 26px; padding-top: 8px; } .t-school .grab i { height: 3px; border-radius: 0; background: #1f1e1c; }
+.t-school .sh-title h1, .t-school .sv-bar h2 { font-family: var(--big); font-weight: 400; font-size: 46px; line-height: .95; letter-spacing: .01em; text-transform: uppercase; } .t-school .sh-title span { font-size: 18px; } .t-school .sh-title .hist { background: #1f1e1c; color: #fff; border-radius: 0; width: 40px; height: 40px; }
+.t-school .seg { background: none; border-radius: 0; padding: 0; box-shadow: inset 0 0 0 1.5px #1f1e1c; } .t-school .seg button { border-radius: 0; height: 40px; font-size: 16px; color: var(--ink); } .t-school .seg button.on { background: #1f1e1c; color: #fff; box-shadow: none; } .t-school .seg.small button { height: 34px; }
+.t-school .tcard { border-radius: 0; background: #1c6282; height: 54px; } .t-school .tcard b { font-family: var(--big); font-weight: 400; font-size: 29px; text-transform: uppercase; letter-spacing: .02em; }
+.t-school .actions, .t-school .actions:has(.mode[data-mode="sat"]:not(.hidden)) { gap: 0; } .t-school .mode { border-radius: 0; height: 60px; box-shadow: none; } .t-school .actions .iconbtn { border-radius: 0; height: 60px; background: #1f1e1c; color: #fff; }
+.t-school .mode b, .t-school .actions:has(.mode[data-mode="sat"]:not(.hidden)) .mode b { font-family: var(--big); font-weight: 400; font-size: 28px; text-transform: uppercase; letter-spacing: .02em; } .t-school .mode small { font-size: 15px; opacity: 1; }
+.t-school .mode[data-mode="click"] { background: #c93524; } .t-school .mode[data-mode="type"] { background: #2467a8; } .t-school .mode[data-mode="sat"] { background: #2f7d44; }
+.t-school .btn { border-radius: 0; font-family: var(--big); font-weight: 400; font-size: 27px; text-transform: uppercase; letter-spacing: .02em; background: none; box-shadow: inset 0 0 0 1.5px #1f1e1c; } .t-school .btn.primary { background: #c93524; color: #fff; box-shadow: none; } .t-school .btn.guess { background: #f7c62f; color: #1f1e1c; box-shadow: none; } .t-school #tbSure { background: #2f7d44; } .t-school .btn.off { opacity: .4; }
+.t-school .mtrow .btn { font-size: 22px; } .t-school .textbtn { font-weight: 600; }
+.t-school .sv-bar { border-bottom: 0; background: var(--bands) 0 100% / 100% 8px no-repeat; padding-bottom: 18px; }
+.t-school .sec { font-family: var(--big); font-weight: 400; font-size: 28px; letter-spacing: .02em; color: var(--ink); } .t-school .sec b { font-family: Jost; font-size: 17px; font-weight: 500; }
+.t-school .scard { border-radius: 0; box-shadow: none; background: none; border-top: 1.5px solid var(--line); padding: 14px 0 20px; margin: 0; } .t-school .scard:first-child { border-top: 0; }
+.t-school .stitle { font-family: var(--big); font-weight: 400; font-size: 28px; text-transform: uppercase; letter-spacing: .02em; } .t-school .sbig b { font-family: var(--big); font-weight: 400; font-size: 72px; line-height: .95; letter-spacing: 0; } .t-school .sbig span { font-size: 16px; }
+.t-school .schg.up, .t-school .tpts.s-hi, .t-school .s-hi b { color: #2a753f; } .t-school .schg.down, .t-school .tpts.s-lo, .t-school .s-lo b { color: #c1301f; }
+.t-school .sline { stroke: #c93524; stroke-width: 3; } .t-school .sdot { fill: #c93524; } .t-school .sbar { height: 14px; border-radius: 0; background: #e9e6da; } .t-school .sbar i { border-radius: 0; background: #2467a8; } .t-school .tdweek i { border-radius: 0; background: #2467a8; }
+.t-school .hpath { stroke: #1f1e1c; } .t-school .hdot { fill: #1f1e1c; } .t-school .hdot.on { fill: #e8432d; }
+.t-school .row, .t-school .srow + .srow, .t-school .gmrow, .t-school .smiss + .smiss, .t-school .hrow, .t-school .frrow + .frrow, .t-school .rlist button, .t-school .sh-list { border-color: rgba(31, 30, 28, .22); } .t-school .row { font-size: 18px; font-weight: 500; } .t-school .row em { font-weight: 400; font-size: 15px; }
+.t-school .scores { margin: 0; border-radius: 0; background: none; } .t-school .srow { padding-left: 16px; } .t-school .srow > span { font-size: 18px; }
+.t-school .pill, .t-school .chip { border-radius: 0; box-shadow: none; background: #ece9dd; } .t-school .pill b { font-family: var(--big); font-weight: 400; font-size: 22px; letter-spacing: .02em; }
+.t-school .chip { font-family: var(--big); font-weight: 400; font-size: 25px; line-height: 1; min-width: 44px; text-align: center; padding: 6px 8px 5px; }
+.t-school .s-hi.pill, .t-school .s-hi.chip { background: #2f7d44; color: #fff; } .t-school .s-mid.pill, .t-school .s-mid.chip { background: #f7c62f; color: #1f1e1c; } .t-school .s-lo.pill, .t-school .s-lo.chip { background: #c93524; color: #fff; }
+.t-school .pill.s-hi b, .t-school .pill.s-hi svg, .t-school .pill.s-lo b, .t-school .pill.s-lo svg { color: #fff; } .t-school .pill.s-mid b, .t-school .pill.s-mid svg { color: #1f1e1c; }
+.t-school .tdhero { border-radius: 0; background: #1c6282; margin: -12px -16px 8px; padding: 22px 16px 16px; } .t-school .tdhero > b { font-family: var(--big); font-weight: 400; font-size: 118px; letter-spacing: 0; line-height: .86; color: #f7c62f; } .t-school .tdhero > small { color: #fff; font-size: 17px; margin-top: 10px; }
+.t-school .tdbox, .t-school .tdstats div { background: none; border-radius: 0; padding-left: 0; padding-right: 0; text-align: left; } .t-school .tdstats b { font-family: var(--big); font-weight: 400; font-size: 50px; line-height: 1; } .t-school .tdstats small { font-size: 14px; }
+.t-school .mtgame { border-radius: 0; box-shadow: none; padding: 0; background: none; } .t-school .gmhead { font-size: 18px; font-weight: 600; } .t-school .gmhead b { font-family: var(--big); font-weight: 400; font-size: 36px; } .t-school .gmday { min-width: 112px; }
+.t-school .gmrow { min-height: 56px; } .t-school .gmrow b, .t-school .smiss b, .t-school .hrow .ht b { font-size: 18.5px; } .t-school .hrow .hs b { font-family: var(--big); font-weight: 400; font-size: 34px; line-height: 1; }
+.t-school .popover { border-radius: 0; box-shadow: 0 0 0 1.5px #1f1e1c; }
+/* quiz */
+.t-school .hud { border-radius: 0; left: 0; right: 0; top: 0; max-width: none; background: #1f1e1c; color: #fff; padding: calc(var(--st) + 4px) 14px 10px 4px; } .t-school .hud .iconbtn, .t-school .hud .meta { color: #fff; } .t-school .prog { height: 6px; background: #45433e; } .t-school .prog i { background: #f7c62f; }
+.t-school .prompt { font-family: var(--big); font-weight: 400; font-size: 40px; line-height: .95; letter-spacing: .02em; text-transform: uppercase; } .t-school .prompt small { font-family: Jost; text-transform: none; letter-spacing: 0; font-size: 15px; color: #dad6c8; margin-top: 3px; }
+.t-school .tapbar, .t-school .typebar { border-radius: 0; left: 0; right: 0; bottom: 0; max-width: none; padding: 12px 16px calc(var(--sb) + 10px); } .t-school #tbAsk { margin: -12px -16px calc(-10px - var(--sb)); gap: 0; } .t-school #tbAsk .btn { height: calc(74px + var(--sb)); padding-bottom: var(--sb); font-size: 34px; }
+.t-school .tbtop { padding: 0 0 6px; } .t-school .tbline { padding: 0 0 6px; } .t-school #tbInfo { padding-left: 0; font-size: 15px; } .t-school .tbtop b { font-size: 21px; font-weight: 600; } .t-school .tpts { font-family: var(--big); font-weight: 400; font-size: 48px; line-height: .8; }
+.t-school .modal { background: rgba(31, 30, 28, .45); } .t-school .card { border-radius: 0; background: #fffef8; border-top: 8px solid; border-image: var(--bands) 1; } .t-school .rscore { font-family: var(--big); font-weight: 400; font-size: 120px; line-height: .85; letter-spacing: 0; color: #1c6282; }
+.t-school .rlist span { font-size: 18px; } .t-school .rfix { font-size: 24px; }
+
+/* ================================================================ screens both themes share with the rest of the app */
+/* worn paper over the map: a fixed layer, so it costs nothing while the map moves */
+.t-atlas:not(.sat) #paper { display: block; position: fixed; inset: 0; z-index: 1; pointer-events: none; will-change: transform; background:
+  linear-gradient(90deg, transparent 33%, rgba(96, 62, 28, .2) 34.6%, transparent 35.2%, transparent 69%, rgba(96, 62, 28, .2) 70.6%, transparent 71.2%),
+  linear-gradient(transparent 35.6%, rgba(96, 62, 28, .2) 36.4%, transparent 36.7%, transparent 67.6%, rgba(96, 62, 28, .2) 68.4%, transparent 68.7%),
+  radial-gradient(ellipse 85% 62% at 50% 42%, transparent 55%, rgba(96, 58, 22, .3) 125%),
+  url(themes/wear.png) 0 0 / 512px 512px; }
+.t-atlas .loadbar, .t-school .loadbar { z-index: 12; }
+
+/* atlas: search, help, options, forms */
+.t-atlas .sv-field { border-radius: 1px; background: rgba(255, 250, 232, .5); box-shadow: inset 0 0 0 1.2px #4a3322; color: var(--ink2); } .t-atlas .sv-field input { font-size: 20px; }
+.t-atlas .sv-list .row small { font-size: 15.5px; font-style: italic; color: var(--ink2); } .t-atlas .sv-list .row b { font-family: var(--fell); font-size: 21px; font-weight: 400 !important; }
+.t-atlas .help-body { font-size: 18px; line-height: 1.45; } .t-atlas .help-body h3 { font-family: var(--fell); font-weight: 400; font-size: 25px; text-transform: none; letter-spacing: 0; color: var(--ink); margin-bottom: 6px; }
+.t-atlas .td input[type=text], .t-atlas .td input[type=password], .t-atlas .td textarea, .t-atlas .typebar input { border-radius: 1px; background: rgba(255, 250, 232, .6); box-shadow: inset 0 0 0 1.2px #4a3322; font-size: 18px; } .t-atlas .td input:focus, .t-atlas .td textarea:focus, .t-atlas .typebar input:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+.t-atlas .typebar { padding: 9px; } .t-atlas .typebar input { font-family: var(--fell); font-weight: 400; font-size: 22px; } .t-atlas .typebar .iconbtn { border-radius: 1px; background: none; box-shadow: inset 0 0 0 1.2px #4a3322; }
+.t-atlas .gsug button { border-radius: 1px; font-size: 16px; } .t-atlas .td a { font-size: 16px; } .t-atlas .tdask { border-radius: 1px; background: rgba(255, 250, 232, .4); box-shadow: 0 0 0 1px #4a3322; font-family: var(--fell); font-weight: 400; font-size: 20px; }
+.t-atlas .btn.danger, .t-atlas p.bad, .t-atlas .mtrow small.bad, .t-atlas .prompt.bad, .t-atlas .prompt small.note, .t-atlas .rmissed b, .t-atlas .callout.bad { color: #96301f; } .t-atlas .prompt.ok { color: #2b5c43; }
+.t-atlas .popover { padding: 10px 18px; } .t-atlas .empty { font-size: 18px; font-style: italic; } .t-atlas #thPick button { font-size: 18px; }
+.t-atlas .hud.flash-ok { box-shadow: 0 0 0 2.5px #2f6148, 0 5px 16px rgba(60, 36, 16, .35); } .t-atlas .hud.flash-bad { box-shadow: 0 0 0 2.5px #a5301f, 0 5px 16px rgba(60, 36, 16, .35); }
+
+/* classroom: search, help, options, forms */
+.t-school .sv-field { border-radius: 0; background: none; box-shadow: inset 0 0 0 1.5px #1f1e1c; color: var(--ink); height: 46px; } .t-school .sv-list .row small { font-size: 15px; color: var(--ink2); } .t-school .sv-list .row b { font-weight: 600 !important; }
+.t-school .help-body { font-size: 17px; } .t-school .help-body h3 { font-family: var(--big); font-weight: 400; font-size: 30px; letter-spacing: .02em; color: var(--ink); margin-bottom: 4px; }
+.t-school .td input[type=text], .t-school .td input[type=password], .t-school .td textarea { border-radius: 0; box-shadow: inset 0 0 0 1.5px #1f1e1c; } .t-school .td input:focus, .t-school .td textarea:focus { box-shadow: inset 0 0 0 3px #2467a8; }
+.t-school .typebar { padding: 0 0 var(--sb); gap: 0; bottom: var(--kb); } .t-school.kb .typebar { bottom: var(--kb); padding-bottom: 0; } .t-school .typebar input { height: 62px; border-radius: 0; box-shadow: none; font-size: 21px; } .t-school .typebar input:focus { box-shadow: inset 0 0 0 3px #2467a8; } .t-school .typebar .iconbtn { height: 62px; width: 66px; border-radius: 0; background: #1f1e1c; color: #fff; }
+.t-school .gsug button { border-radius: 0; } .t-school .tdask { border-radius: 0; box-shadow: inset 0 0 0 1.5px #1f1e1c; } .t-school .popover { padding: 8px 16px; }
+.t-school .btn.danger { color: #c1301f; } .t-school .prompt.ok { color: #8fdc9f; } .t-school .prompt.bad, .t-school .prompt small.note { color: #ff9a87; }
+.t-school .hud.flash-ok { box-shadow: inset 0 -8px 0 #3a9150; } .t-school .hud.flash-bad { box-shadow: inset 0 -8px 0 #d63d2b; }
+.t-school .opt { font-size: 17px; }

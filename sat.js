@@ -116,7 +116,7 @@ const SAT = (() => {
     const W = Math.round(S.W * S.dpr), H = Math.round(S.H * S.dpr), c = S.cam;
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     gl.viewport(0, 0, W, H);
-    gl.clearColor(0.035, 0.06, 0.1, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    if (TH.satPaper) gl.clearColor(0, 0, 0, 0); else gl.clearColor(0.035, 0.06, 0.1, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     const far = Math.hypot(Math.max(c.x, S.W - c.x), Math.max(c.y, S.H - c.y));
     const v = { c: [c.lon, c.lat], r: far >= c.k ? Math.PI / 2 : Math.asin(far / c.k) };
     const need = c.k * RAD * S.dpr * 0.8;       // texels per degree wanted

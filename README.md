@@ -30,6 +30,7 @@ Phone geography quizzes from the globe down to cities. Plain HTML/CSS/JS for Git
 - `learn.js` – scheduler, MapTap sync, choosing what to study. `study.js` – Today, tap practice, backup screens.
 - `guesses.js` - daily-guess history, past-games reader, friends, history view. Saved apart in `orbis.guess.v1`.
 - `stats.js` – stats page (chart button in the sheet). History it needs is recorded in learn.js: `ans` (first tries), `snap` (places known per day), `daily` (MapTap scores, filled from past games by guesses.js). Worst misses open a step-through on the satellite globe (`ST.startReview` in study.js). Tap spots: `g` on a card (Orbis taps) and `gs`/`gk`/`gd` on a MapTap entry (daily games only, checked against MapTap's own distance).
+- `themes.js`, `themes.css`, `themes/` - the Old atlas and Classroom themes (Settings, Theme). The paper pictures are made by `_tools/Make-Paper.ps1`. Lettering is loaded from Google Fonts (all SIL Open Font License) the first time a theme is used, then kept for offline use.
 - `lib/d3.min.js` – d3 v7 (projection/drawing maths only).
 - `data/world.json` – all countries + coarse borders; `data/places.json` – regions and 7,342 places; `data/c0..c5.json` – full-detail borders per continent (Africa, Asia, Europe, North America, Oceania, South America), loaded when first opened.
 - `sw.js` – offline cache. **Raise `VERSION` after changing any file.**

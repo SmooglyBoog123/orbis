@@ -320,7 +320,7 @@ const S = {
 };
 const COL = {
   space: '#e6edf0', sea: '#a9d3e5', seaEdge: 'rgba(60,110,130,.25)', grat: 'rgba(255,255,255,.35)',
-  ctx: '#a3c1a9', near: '#7eac89', child: '#4b9862', focus: '#4b9862', sel: '#f3cf57',
+  ctx: '#a3c1a9', near: '#7eac89', child: '#4b9862', focus: '#4b9862', sel: '#f3cf57', box: 'rgba(255,255,255,.95)', hi: '#fff',
   line: 'rgba(255,255,255,.95)', line2: 'rgba(255,255,255,.75)', coast: 'rgba(255,255,255,.9)', dot: '#ffffff', dotRing: '#1d3b28',
   q: ['#fbfaf4', '#f3cf57', '#ef9a48', '#e0574c'], qd: ['#2fbf63', '#f3cf57', '#ef9a48', '#e0574c'], wrong: '#e0574c'
 };
@@ -331,6 +331,9 @@ const ST = { on: false };
 const canvas = $('#map');
 const ctx = canvas.getContext('2d');
 const P = d3.geoOrthographic().clipAngle(90).precision(0.6);
+
+// Themes (themes.js) change COL and PC and add drawing steps to TH; empty means the classic look.
+const TH = {}, PC = { guess: '#ef7a3c', real: '#2fbf63', pal: '#3b82f6', edge: '#fff', out: '#f3cf57', word: '#fff', halo: 'rgba(8,16,26,.8)', ring: 'rgba(150,200,255,.35)', font: '-apple-system, system-ui, "Segoe UI", sans-serif' };
 
 const GRAT = d3.geoGraticule10();
 // curve-smoothing tolerance in pixels: looser while moving (cheaper), fine when still
@@ -658,7 +661,7 @@ function fillColor(f, role, t) {
     return COL[role];
   }
   if (S.sel === f) return COL.sel;
-  return COL[role];
+  return TH.tint ? TH.tint(f, role) : COL[role];
 }
 function mix(a, b, t) {
   const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
@@ -672,6 +675,7 @@ function draw(t) {
   c.fillStyle = COL.space;
   c.fillRect(0, 0, S.W, S.H);
   if (!sc) return;
+  if (TH.back) TH.back(c);
   const T = S.T;
   // once zoomed in past globe size, the edge of the world reads as more sea
   const kg = Math.min(availRect().w, availRect().h) * 0.45, ke = sc.cam.k * T.s;
@@ -680,10 +684,12 @@ function draw(t) {
   const sphere = new Path2D(); d3.geoPath(sc.proj).context(sphere)({ type: 'Sphere' });
   c.setTransform(dpr * T.s, 0, 0, dpr * T.s, dpr * T.tx, dpr * T.ty);
   c.fillStyle = COL.sea; c.fill(sphere);
+  if (TH.sea) TH.sea(c, sc);
   if (sc.globe) {
     const g = new Path2D(); d3.geoPath(sc.proj).context(g)(GRAT);
     c.strokeStyle = COL.grat; c.lineWidth = 0.6 / T.s; c.stroke(g);
   }
+  if (TH.under) TH.under(c, sc, T, t);
   sc.parts.forEach((part, i) => {
     c.save();
     if (part.rect) {
@@ -696,18 +702,20 @@ function draw(t) {
     if (part.rect) {
       const r = part.rect;
       c.beginPath(); roundRect(c, r[0], r[1], r[2] - r[0], r[3] - r[1], 6);
-      c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineWidth = 1.5 / T.s; c.stroke();
+      c.strokeStyle = COL.box; c.lineWidth = 1.5 / T.s; c.stroke();
     }
   });
   if (sc.globe) { c.strokeStyle = COL.seaEdge; c.lineWidth = 1; c.stroke(sphere); }
   // screen-space marks: small-place rings, dots, quiz marks
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (TH.over) TH.over(c, sc, T);
   for (const part of sc.parts) drawMarks(part, t, T);
   if (S.missMark && t < S.missMark.until) {
     const a = (S.missMark.until - t) / 700;
     c.beginPath(); c.arc(S.missMark.x, S.missMark.y, 14 + (1 - a) * 10, 0, 7);
     c.strokeStyle = `rgba(224,87,76,${a})`; c.lineWidth = 3; c.stroke();
   }
+  if (TH.after) TH.after(c);
 }
 function roundRect(c, x, y, w, h, r) { c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 
@@ -716,14 +724,15 @@ function drawPart(part, t, T) {
   c.fillStyle = COL.ctx; c.fill(part.ctx);
   c.fillStyle = COL.near; c.fill(part.near);
   for (const fl of part.fills) { c.fillStyle = fillColor(fl.f, fl.role, t); c.fill(fl.path); }
+  if (TH.wash && !part.rect) TH.wash(c, t);
   c.lineJoin = 'round'; c.lineCap = 'round';
   for (const ln of part.lines) { c.strokeStyle = ln.c; c.lineWidth = ln.w / T.s; c.stroke(ln.path); }
   // ring around the picked place
   const hi = S.sel && !Q.on ? part.fills.find(f => f.f === S.sel) : null;
-  if (hi) { c.strokeStyle = '#fff'; c.lineWidth = 2.2 / T.s; c.stroke(hi.path); }
+  if (hi) { c.strokeStyle = COL.hi; c.lineWidth = 2.2 / T.s; c.stroke(hi.path); }
   if (Q.on && Q.mode === 'type' && Q.cur && !isDotSet(S.set)) {
     const fl = part.fills.find(f => f.f === Q.cur);
-    if (fl) { c.strokeStyle = '#fff'; c.lineWidth = 2.4 / T.s; c.stroke(fl.path); }
+    if (fl) { c.strokeStyle = COL.hi; c.lineWidth = 2.4 / T.s; c.stroke(fl.path); }
   }
 }
 
@@ -747,7 +756,7 @@ function drawMarks(part, t, T) {
     if (!outlines && Q.cur !== fl.f) continue;
     c.beginPath(); c.arc(x, y, 6.5, 0, 7);
     c.fillStyle = fillColor(fl.f, 'child', t); c.globalAlpha = 0.85; c.fill(); c.globalAlpha = 1;
-    c.lineWidth = 1.6; c.strokeStyle = '#fff'; c.stroke();
+    c.lineWidth = 1.6; c.strokeStyle = COL.hi; c.stroke();
   }
   const hideDots = Q.on && !Q.outlines;
   for (const d of part.dots) {
@@ -1604,7 +1613,7 @@ async function boot() {
   if (S.view.lvl === 0) {
     let last = now();
     const spin = () => {
-      if (S.view.lvl !== 0 || ptrs.size || S.anim || S.sel || Q.on || ST.on || S.stopSpin) return;
+      if (S.view.lvl !== 0 || ptrs.size || S.anim || S.sel || Q.on || ST.on || S.stopSpin || TH.still) return;
       const t = now(); S.cam.lon = wrap(S.cam.lon + (t - last) * 0.004); last = t; request(); requestAnimationFrame(spin);
     };
     canvas.addEventListener('pointerdown', () => S.stopSpin = true, { once: true });
