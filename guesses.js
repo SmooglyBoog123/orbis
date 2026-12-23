@@ -39,8 +39,9 @@ function checkTap(r, at) {
   const ok = real != null && (s == null ? r.pts == null || Math.abs(ptsFor(real) - r.pts) <= 4 : near(s) || near(s * 1.609) || near(s / 1000) || (r.pts != null && Math.abs(ptsFor(real) - r.pts) <= 3));
   return { ok, km: ok ? real : s };
 }
+// null = MapTap has nothing there (4xx). Offline, busy or a fault at MapTap is passed on, so it is never saved as "no game".
 async function askMt(path) {
-  try { return await mtFetch(path); } catch (e) { if (/MapTap error/.test(e.message)) return null; throw e; }   // offline or busy: the caller waits
+  try { return await mtFetch(path); } catch (e) { if (/MapTap error 4/.test(e.message)) return null; throw e; }
 }
 // One day's rounds with the real spot of each place.
 async function placeRows(day, j) {
@@ -119,15 +120,23 @@ async function readPast(job) {
 }
 async function fillPast() {
   if (PAST.run || !L.nick || !mtKey.get()) return;
-  PAST.run = true; PAST.tried.clear();
-  let n = 0, busyTimes = 0;
+  PAST.run = true; PAST.tried.clear(); PAST.skip.clear();
+  let n = 0, busyTimes = 0, faults = 0;
   try {
     await D.placesReady;
+    if (!GS.v) {
+      // before orbis-20 a fault at MapTap could be saved as a day without a game: read those days once more
+      const first = gameDays()[0];
+      for (const d of [GS.d, ...GS.f.map(f => f.d)]) for (const k in d) if (d[k] === 0 && k > first) delete d[k];
+      GS.v = 1; saveG();
+    }
     while ((PAST.job = nextPast())) {
       if (document.visibilityState !== 'visible' || !mtKey.get()) break;
       showPast();
       try { await readPast(PAST.job); busyTimes = 0; }
       catch (e) {
+        // a fault at MapTap: leave this day for next time and go on, unless it keeps happening
+        if (/MapTap error/.test(e.message) && ++faults <= 5) { PAST.skip.add(PAST.job.k || PAST.job.day); await waitMs(3000); continue; }
         if (!/busy/.test(e.message) || ++busyTimes > 4) break;      // offline or key refused: carry on next time
         await waitMs(20000); continue;
       }
@@ -145,7 +154,7 @@ async function fillPast() {
 function showPast() {
   const box = $('#mtPast'), days = Object.keys(GS.d).filter(k => GS.d[k]).sort(), n = days.length;
   const back = n ? ', back to ' + shortDate(dayTime(days[0])) : '', games = n + (n === 1 ? ' daily game' : ' daily games');
-  const job = PAST.run ? PAST.job : null, done = !job && L.sync && !ownGap(3000);
+  const job = PAST.run ? PAST.job : null, done = !job && L.sync && !PAST.skip.size && !ownGap(3000);
   box.classList.toggle('hidden', !mtKey.get() || !L.nick || !(job || done || n));
   box.className = 'mtpast' + (box.classList.contains('hidden') ? ' hidden' : '') + (job ? ' run' : done ? ' done' : '');
   $('#mtPastT').textContent = job ? (job.f ? 'Reading ' + job.f.n + '’s games' : 'Reading past games: ' + n + back) : done ? 'All ' + games + ' read' + back : 'Paused: ' + games + ' read' + back;

@@ -1,5 +1,5 @@
 // Offline cache. Raise VERSION after changing any file so phones pick up the update.
-const VERSION = 'orbis-19';
+const VERSION = 'orbis-20';
 const TILES = 'orbis-satellite';            // NASA pictures: kept across updates, oldest dropped past TILE_MAX
 const TILE_MAX = 700;
 const FONTS = 'orbis-fonts';                // theme lettering, kept once a theme has been used
