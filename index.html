@@ -18,11 +18,12 @@
 <body>
 <script>try { const t = (JSON.parse(localStorage.getItem('orbis.v1')) || {}).theme; if (t === 'atlas' || t === 'school') document.body.classList.add('t-' + t); } catch (e) { }</script>
 <canvas id="sat"></canvas>
-<canvas id="map"></canvas>
+<canvas id="map" role="img" aria-label="Map"></canvas>
+<div id="say" class="sr" role="status"></div>
 <div id="paper"></div>
 
 <div id="callout" class="callout glass hidden"><span></span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
-<div id="toast" class="toast hidden"></div>
+<div id="toast" class="toast hidden" role="status"></div>
 
 <button id="back" class="fab glass hidden" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
 <button id="searchBtn" class="fab glass" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
@@ -53,7 +54,7 @@
 
 <div id="hud" class="hud glass hidden">
   <button id="quit" class="iconbtn" aria-label="End quiz"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  <div id="prompt" class="prompt"></div>
+  <div id="prompt" class="prompt" aria-live="polite"></div>
   <div class="meta"><span id="qcount"></span><span id="qtime"></span></div>
   <div class="prog"><i id="qprog"></i></div>
 </div>
@@ -75,7 +76,7 @@
 <div id="peekbar" class="tapbar glass hidden"><button id="peekBack" class="btn primary wide">Back to results</button></div>
 
 <div id="result" class="modal hidden">
-  <div class="card glass">
+  <div class="card glass" role="dialog" aria-label="Result">
     <div id="rScore" class="rscore"></div>
     <div id="rMeta" class="rmeta"></div>
     <div id="rMissed" class="rmissed"></div>
@@ -159,7 +160,7 @@
     <h3>Move</h3>
     <p>Drag to move. Pinch to zoom. Tap a place to name it, tap it again to step in. The arrow at the top left steps back out. When a city&rsquo;s name shows guesses, tap the name to see your daily guesses there.</p>
     <h3>Quiz</h3>
-    <p><b>Click</b> asks for a place and you tap it. <b>Type</b> marks a place and you type its name; it moves on by itself when the name is right.</p>
+    <p><b>Click</b> asks for a place and you tap it. <b>Type</b> marks a place and you type its name; it moves on by itself when the name is right. Everyday names like USA count, accents and capitals do not matter, but the spelling does.</p>
     <p>White means right first time, yellow second, orange third, red missed.</p>
     <p>After a quiz, tap a place you missed to see it on the map, or practice only those. Practice rounds do not change your scores.</p>
     <p><b>Outlines off</b> hides the lines between the places being asked (and hides city dots). <b>Tries</b> sets how many guesses each place gets. <b>Places</b> sets how many of the biggest cities are asked.</p>
@@ -175,7 +176,7 @@
     <p><b>Friends:</b> add a MapTap nickname, from Today or the Friends card in Stats, to compare 30-day averages. Their pins (blue) join yours on each daily game you have played. Tap a friend twice to remove them.</p>
     <h3>Data</h3>
     <p>Satellite picture: NASA Blue Marble, from NASA EOSDIS GIBS. Theme lettering: IM Fell English, Alegreya, League Gothic and Jost, from Google Fonts.</p>
-    <p>Borders, regions and the 7,342 places come from Natural Earth (public domain). Places you play in MapTap that are not among them are added to the map, search and quizzes, ranked by population (GeoNames, via Open-Meteo). Scores stay on this phone.</p>
+    <p>Borders, regions and the 7,344 places come from Natural Earth (public domain), with some capitals, names and disputed areas changed. Places you play in MapTap that are not among them are added to the map, search and quizzes, ranked by population (GeoNames, via Open-Meteo). Scores stay on this phone.</p>
     <button id="resetBtn" class="btn danger">Reset scores</button>
   </div>
 </div>

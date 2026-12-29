@@ -32,14 +32,18 @@ Phone geography quizzes from the globe down to cities. Plain HTML/CSS/JS for Git
 - `stats.js` – stats page (chart button in the sheet). History it needs is recorded in learn.js: `ans` (first tries), `snap` (places known per day), `daily` (MapTap scores, filled from past games by guesses.js). Worst misses open a step-through on the satellite globe (`ST.startReview` in study.js). Tap spots: `g` on a card (Orbis taps) and `gs`/`gk`/`gd` on a MapTap entry (daily games only, checked against MapTap's own distance).
 - `themes.js`, `themes.css`, `themes/` - the Old atlas and Classroom themes (Settings, Theme). The paper pictures are made by `_tools/Make-Paper.ps1`. Lettering is loaded from Google Fonts (all SIL Open Font License) the first time a theme is used, then kept for offline use.
 - `lib/d3.min.js` – d3 v7 (projection/drawing maths only).
-- `data/world.json` – all countries + coarse borders; `data/places.json` – regions and 7,342 places; `data/c0..c5.json` – full-detail borders per continent (Africa, Asia, Europe, North America, Oceania, South America), loaded when first opened.
+- `data/world.json` – all countries + coarse borders; `data/places.json` – regions and 7,344 places; `data/b0..b6.json` – full-detail borders per continent (Africa, Asia, Europe, North America, Oceania, South America, Antarctica), loaded when first opened. (Before orbis-23 these were `c0..c5.json`.)
 - `sw.js` – offline cache. **Raise `VERSION` after changing any file.**
-- `_tools/` – not uploaded: `Build-Data.ps1` + `OrbisBuild.cs` (rebuild data from the Natural Earth files kept in `KKTEST\MP\_geo-source`), `Serve.ps1` (local test server on port 8768, launch config "orbis-web"), `Make-Icons.ps1`.
+- `_tools/` – not uploaded: `region-order.txt` (the position every region has had since orbis-22; saved scores depend on it, never edit or regenerate it), `Build-Data.ps1` + `OrbisBuild.cs` (rebuild data from the Natural Earth files kept in `KKTEST\MP\_geo-source`), `Serve.ps1` (local test server on port 8768, launch config "orbis-web"), `Make-Icons.ps1`.
 
 ## How the map data works
 Borders come from Natural Earth 1:10m states/provinces (public domain), the same source MapTap uses. Countries are merged from their regions, and every shared border is stored once (like TopoJSON) with a detail level per point, so any zoom is drawn from one copy and neighbours always line up. The app draws an orthographic (globe) projection everywhere, so shapes are true at every level.
 
 Far parts get framed boxes in the country view: USA (Alaska, Hawaii), Spain (Canaries), Portugal (Azores, Madeira), Ecuador (Galápagos) – set in `InsetBoxes` / `BoxOverride` in OrbisBuild.cs.
+
+**Where Orbis differs from Natural Earth** (tables at the top of OrbisBuild.cs): `OwnPage` = faraway parts get their own page on the continent they are in (French Guiana, Martinique, Guadeloupe, Réunion, Mayotte, Caribbean Netherlands, Tokelau, Bouvet Island); `Belongs` = Somaliland in Somalia, Northern Cyprus in Cyprus, Crimea and Sevastopol in Ukraine, and all of Western Sahara south of 27°40' N in Western Sahara (`Cuts` splits the two Moroccan regions that cross it); `Capitals`, `AddCities`, `Renamed` (the old name stays as `idName`, which saved progress is filed under), `CountryAlso` / `CityAlso` = everyday names. The build report says REGION ORDER BROKEN if saved scores would move.
+
+Other far islands stay with their country: the map can be moved to them (`reach` in app.js) and springs back beyond, but quizzes ask only what is in the opening view (`quizItems`). Territories are grey, can be tapped and opened, and are never asked.
 
 ## Upload
 Upload everything except `_tools` (and this README if you like) to the repo root, GitHub Pages on main / root. Batches of ~13 files at a time on the GitHub upload page.

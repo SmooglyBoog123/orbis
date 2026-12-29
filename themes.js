@@ -192,7 +192,7 @@ function setTheme(name) {
   for (const k in TH) delete TH[k]; if (th) Object.assign(TH, th.th);
   for (const n of ['atlas', 'school']) document.body.classList.toggle('t-' + n, n === name);
   document.querySelector('meta[name="theme-color"]').content = (th || CLASSIC).color;
-  for (const b of $('#thPick').children) b.classList.toggle('on', b.dataset.v === store.s.theme);
+  for (const b of $('#thPick').children) setOn(b, b.dataset.v === store.s.theme);
   const fit = () => { if (!S.view) return; layoutSheet(); if (ST.on || Q.on || S.anim) request(); else refit(); };
   fit();
   if (!th) return;

@@ -11,6 +11,11 @@ const easeIO = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const easeOut = t => 1 - Math.pow(1 - t, 3);
 const wrap = d => ((d + 540) % 360) - 180;
 const now = () => performance.now();
+const CALM = window.matchMedia('(prefers-reduced-motion: reduce)');      // the phone's Reduce Motion setting
+// a choice in a row of tabs: how it looks, and what VoiceOver is told
+function setOn(b, on) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', !!on); }
+// spoken by VoiceOver only
+function say(text) { $('#say').textContent = text; }
 function norm(s) {
   return (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/&/g, ' and ').replace(/\bsaint\b/g, 'st').replace(/\bsainte\b/g, 'ste').replace(/\bmount\b/g, 'mt')
@@ -84,13 +89,14 @@ async function loadWorld() {
   D.conts.find(c => c.name === 'Asia').lp = [90, 45];
   D.conts.find(c => c.name === 'North America').lp = [-100, 45];
   D.conts.find(c => c.name === 'Oceania').lp = [134, -25];
+  D.conts.find(c => c.name === 'Antarctica').lp = D.byCode.ATA.lp;
   D.placesReady = getJSON('data/places.json').then(p => {
     D.regions = p.r.map((r, i) => ({ i, kind: 'region', country: r[0], name: r[1], alts: r[2], lp: [r[3], r[4]], box: r[5], polys: null, cities: [] }));
     D.regions.forEach(r => D.countries[r.country].regions.push(r));
     D.regions.forEach(r => { const b = r.box; r.area = Math.abs((b[2] - b[0]) * (b[3] - b[1]) * Math.cos(r.lp[1] * RAD)); });
     D.cities = p.c.map((c, i) => {
       const co = D.countries[c[6]];
-      const ct = { i, kind: 'city', name: c[0], lon: c[1], lat: c[2], lp: [c[1], c[2]], pop: c[3], rank: c[4], flags: c[5], country: c[6], region: c[7] >= 0 ? co.regions[c[7]] : null, alts: c[8] };
+      const ct = { i, kind: 'city', name: c[0], lon: c[1], lat: c[2], lp: [c[1], c[2]], pop: c[3], rank: c[4], flags: c[5], country: c[6], region: c[7] >= 0 ? co.regions[c[7]] : null, alts: c[8], idName: c[9] };
       co.cities.push(ct); if (ct.region) ct.region.cities.push(ct);
       return ct;
     });
@@ -99,7 +105,7 @@ async function loadWorld() {
 function loadBundle(k) {
   if (k < 0) return Promise.resolve();
   if (!D.bundles[k]) {
-    D.bundles[k] = Promise.all([getJSON('data/c' + k + '.json'), D.placesReady]).then(([b]) => {
+    D.bundles[k] = Promise.all([getJSON('data/b' + k + '.json'), D.placesReady]).then(([b]) => {
       b.id.forEach((id, j) => D.arcs[id] = decodeArc(b.arcs[j], b.lv[j]));
       for (const code in b.r) { const c = D.byCode[code]; b.r[code].forEach((polys, j) => { if (c.regions[j]) c.regions[j].polys = polys; }); }
       D.fineVer++;
@@ -233,6 +239,16 @@ function linesOf(ids, lv) {
   }
   return cachePut(ids, key, { type: 'MultiLineString', coordinates: coords });
 }
+// Land really there, in square degrees. A region's box is no guide for scattered islands (Chuuk is a big box of sea).
+function landOf(f) {
+  if (f.kind !== 'region' || !f.polys) return f.area;
+  if (f._land === undefined) {
+    const keep = CULL, key = CULLKEY; CULL = null; let a = 0;
+    for (const p of f.polys) { const r = ringOf(p[0], 8); if (r) a += Math.abs(planarArea(r)); }
+    CULL = keep; CULLKEY = key; f._land = a * Math.cos(f.lp[1] * RAD);
+  }
+  return f._land;
+}
 function regionArcs(c) {
   if (c._ra && c._raV === D.fineVer) return c._ra;
   const s = new Set();
@@ -248,9 +264,10 @@ function lvFor(k) {
 // ============================================================ views
 const SETS = { continents: ['Continents', 'Continent'], countries: ['Countries', 'Country'], capitals: ['Capitals', 'Capital'], regions: ['Regions', 'Region'], cities: ['Cities', 'City'] };
 function V_world() { return { lvl: 0, key: 'w', title: 'World' }; }
-function V_cont(i) { const c = D.conts[i]; return { lvl: 1, key: 'k' + i, cont: c, title: c.name, box: c.box }; }
+// Antarctica is a continent with one page: the land itself
+function V_cont(i) { const c = D.conts[i]; if (c.name === 'Antarctica') return V_country(D.byCode.ATA); return { lvl: 1, key: 'k' + i, cont: c, title: c.name, box: c.box }; }
 function V_country(c) { return { lvl: 2, key: 'c' + c.code, country: c, title: c.name, box: c.box, insets: c.insets }; }
-function V_region(r) { return { lvl: 3, key: 'r' + r.i, region: r, country: D.countries[r.country], title: r.name, box: r.box }; }
+function V_region(r) { if (D.countries[r.country].regions.length < 2) return V_country(D.countries[r.country]); return { lvl: 3, key: 'r' + r.i, region: r, country: D.countries[r.country], title: r.name, box: r.box }; }
 function viewFromKey(k) {
   if (!k || k === 'w') return V_world();
   if (k[0] === 'k') return D.conts[+k.slice(1)] ? V_cont(+k.slice(1)) : V_world();
@@ -260,7 +277,7 @@ function viewFromKey(k) {
 }
 function parentOf(v) {
   if (v.lvl === 3) return V_country(v.country);
-  if (v.lvl === 2) return v.country.cont >= 0 ? V_cont(v.country.cont) : V_world();
+  if (v.lvl === 2) return v.country.cont >= 0 && v.country.code !== 'ATA' ? V_cont(v.country.cont) : V_world();
   return V_world();
 }
 function setsOf(v) {
@@ -276,6 +293,7 @@ function setLabel(s, single) {
     const n = S.view.country.rt;
     return single ? n : (/[^aeiou]y$/i.test(n) ? n.slice(0, -1) + 'ies' : n + 's');
   }
+  if (s === 'cities' && S.view && S.view.country && S.view.country.code === 'ATA') return single ? 'Place' : 'Places';
   return SETS[s][single ? 1 : 0];
 }
 function insetBoxes(v) { return v.lvl === 2 && v.insets ? v.insets : []; }
@@ -283,17 +301,39 @@ function inViewLp(v, lp, m) {
   if (inBox(lp[0], lp[1], v.box, m)) return true;
   return insetBoxes(v).some(b => inBox(lp[0], lp[1], b, 0.2));
 }
+// Everything that belongs to a place, far islands included, as one box: the map can be moved this far.
+// Pieces more than 45 degrees away are left out. Places with framed boxes already show their far parts there.
+function reach(f) {
+  if (f._reach && f._reachV === D.fineVer) return f._reach;
+  const b = f.box, cx = (b[0] + b[2]) / 2, out = b.slice();
+  if (!f.insets && b[2] - b[0] < 300) for (const p of f.polys || []) for (const rf of p[0]) {
+    const a = D.arcs[rf < 0 ? ~rf : rf]; if (!a) continue;
+    const mid = wrap((a.b[0] + a.b[2]) / 2 - cx), half = (a.b[2] - a.b[0]) / 2;
+    if (Math.abs(mid) > 45 || Math.abs((a.b[1] + a.b[3]) / 2 - (b[1] + b[3]) / 2) > 45) continue;
+    out[0] = Math.min(out[0], cx + mid - half); out[2] = Math.max(out[2], cx + mid + half);
+    out[1] = Math.min(out[1], a.b[1]); out[3] = Math.max(out[3], a.b[3]);
+  }
+  f._reach = out; f._reachV = D.fineVer;
+  return out;
+}
+const reachOf = v => reach(v.lvl === 3 ? v.region : v.country);
+// Quizzes ask only what is in the opening view; far islands can be looked at but are not asked.
+function quizItems() {
+  const v = S.view; if (v.lvl < 2 || !(S.set === 'regions' || S.set === 'cities')) return S.items;
+  const m = v.lvl === 3 ? Math.max(0.3, (v.box[3] - v.box[1]) * 0.15) : 0.5, near = S.items.filter(f => inViewLp(v, f.lp, m));
+  return near.length ? near : S.items;
+}
 function countFor(set) { const c = store.s.opts.count; return set === 'cities' && c > 0 ? c : Infinity; }
 function itemsOf(v, set) {
   if (set === 'continents') return D.conts.slice();
   if (set === 'countries') return D.countries.filter(c => c.quiz && (v.lvl === 0 || c.cont === v.cont.i)).sort((a, b) => a.name.localeCompare(b.name));
   if (set === 'capitals') return D.cities.filter(ct => (ct.flags & 1) && D.countries[ct.country].quiz && D.countries[ct.country].cont === v.cont.i).sort((a, b) => a.name.localeCompare(b.name));
-  if (set === 'regions') return v.country.regions.filter(r => inViewLp(v, r.lp, 0.5)).sort((a, b) => a.name.localeCompare(b.name));
+  if (set === 'regions') return v.country.regions.filter(r => inViewLp(v, r.lp, 0.5) || (!v.insets && inBox(r.lp[0], r.lp[1], reachOf(v), 0.2))).sort((a, b) => a.name.localeCompare(b.name));
   if (set === 'cities') {
     const src = v.lvl === 3 ? v.region.cities : v.country.cities;
     const m = v.lvl === 3 ? Math.max(0.3, (v.box[3] - v.box[1]) * 0.15) : 0.5;
     // biggest first; places added from MapTap are ranked by population too (see fillPop in learn.js)
-    return src.filter(c => inViewLp(v, c.lp, m)).slice(0, countFor(set));
+    return src.filter(c => inViewLp(v, c.lp, m) || (!v.insets && inBox(c.lp[0], c.lp[1], reachOf(v), 0.3))).slice(0, countFor(set));
   }
   return [];
 }
@@ -383,6 +423,7 @@ function fitCam(box, pad = 0.94) {
 }
 function camForView(v) {
   if (v.lvl === 0) return globeCam(S.cam.lon, clamp(S.cam.lat, -40, 50));
+  if (v.lvl === 2 && v.country.code === 'ATA') { const r = availRect(); return { lon: 0, lat: -85, k: Math.min(r.w - 24, r.h - 16), x: r.w / 2, y: r.y + r.h / 2 }; }
   const c = fitCam(v.box);
   // leave the room under the mainland for the far-part boxes
   if (insetBoxes(v).length) { const r = availRect(), free = r.h - c.hpx; if (free > 140) c.y -= free * 0.32; }
@@ -401,7 +442,8 @@ function layers(v) {
       if (!D.contLines) D.contLines = D.intl.filter(id => { const s = D.sides.get(id); return D.countries[s[0]].cont !== D.countries[s[1]].cont && D.countries[s[0]].cont >= 0 && D.countries[s[1]].cont >= 0; });
       if (outlines) L.lines.push({ ids: D.contLines, w: 1, c: COL.line });
     } else {
-      for (const c of D.countries) if (items.has(c)) L.fills.push({ f: c, role: 'child' }); else L.ctx.push(c);
+      // territories stay grey and are never asked, but a tap names them
+      for (const c of D.countries) if (items.has(c)) L.fills.push({ f: c, role: 'child' }); else if (!Q.on) L.fills.push({ f: c, role: 'ctx' }); else L.ctx.push(c);
       L.lines.push({ ids: outlines ? D.intl : D.intl.filter(id => { const s = D.sides.get(id); return !(items.has(D.countries[s[0]]) && items.has(D.countries[s[1]])); }), w: .7, c: COL.line });
     }
   } else if (v.lvl === 1) {
@@ -409,6 +451,7 @@ function layers(v) {
     for (const c of D.countries) {
       if (!dots && items.has(c)) L.fills.push({ f: c, role: 'child' });
       else if (dots && c.cont === ci && c.quiz) L.fills.push({ f: c, role: 'focus' });
+      else if (!dots && c.cont === ci && !Q.on) L.fills.push({ f: c, role: 'ctx' });
       else L.ctx.push(c);
     }
     L.lines.push({ ids: (outlines || dots) ? D.intl : D.intl.filter(id => { const s = D.sides.get(id); return !(items.has(D.countries[s[0]]) && items.has(D.countries[s[1]])); }), w: 1, c: COL.line });
@@ -743,8 +786,8 @@ function drawMarks(part, t, T) {
   const inRect = (x, y) => !part.rect || (x >= part.rect[0] && x <= part.rect[2] && y >= part.rect[1] && y <= part.rect[3]);
   part.marks = [];
   for (const fl of part.fills) {
-    if (fl.role !== 'child') continue;
-    const size = Math.sqrt(fl.f.area) * k;
+    if (fl.role !== 'child' && !(fl.role === 'ctx' && S.sel === fl.f)) continue;
+    const size = Math.sqrt(landOf(fl.f)) * k;
     if (size > 5.5) continue;
     if (d3.geoDistance(fl.f.lp, part.center) > 1.5) continue;
     const p = part.proj(fl.f.lp);
@@ -789,6 +832,7 @@ function animateCam(to, ms, done, flight) {
   const from = { ...S.cam }, interp = d3.geoInterpolate([from.lon, from.lat], [to.lon, to.lat]);
   // only flights between places dip out and back in; springing back after a swipe must not zoom
   const dist = flight ? d3.geoDistance([from.lon, from.lat], [to.lon, to.lat]) : 0;
+  if (CALM.matches) ms = 1;
   ms = ms || clamp(450 + dist * 380 + Math.abs(Math.log(to.k / from.k)) * 120, 500, 1100);
   S.live = true;
   S.anim = {
@@ -853,7 +897,7 @@ async function go(v, opts = {}) {
 // ---- the world turns slowly each time you come back to it, until you touch it (classic look only: the user wants the themes still)
 // About 30 frames a second at slightly coarser detail, and paused under a full-screen page, to be easy on the battery.
 let spinRun = 0;
-const canSpin = () => S.view && S.view.lvl === 0 && !S.sel && !Q.on && !ST.on && !TH.still;
+const canSpin = () => S.view && S.view.lvl === 0 && !S.sel && !Q.on && !ST.on && !TH.still && !CALM.matches;
 function startSpin() {
   if (S.spinning || !canSpin()) return;
   S.spinning = true;
@@ -969,7 +1013,13 @@ function camBounds() {
   const v = S.view; if (!v || v.lvl === 0 || ST.on) return null;
   const b = v.box, w = b[2] - b[0], h = b[3] - b[1];
   const mx = w * 0.3 + 1, my = h * 0.3 + 1, extra = insetBoxes(v).length ? h * 0.8 : 0;
-  return [b[0] - mx, Math.max(-85, b[1] - my - extra), b[2] + mx, Math.min(85, b[3] + my)];
+  const B = [b[0] - mx, b[1] - my - extra, b[2] + mx, b[3] + my];
+  if (v.lvl >= 2) {
+    // far to one side there may be more of this place (the other half of Malaysia, Chatham Islands): let the map go there too
+    const r = reachOf(v), ex = Math.min(4, (r[2] - r[0]) * 0.1 + 0.3), ey = Math.min(4, (r[3] - r[1]) * 0.1 + 0.3);
+    B[0] = Math.min(B[0], r[0] - ex); B[1] = Math.min(B[1], r[1] - ey); B[2] = Math.max(B[2], r[2] + ex); B[3] = Math.max(B[3], r[3] + ey);
+  } else if (v.cont.name === 'Oceania') B[2] = 236;      // as far as Pitcairn
+  return [B[0], Math.max(-85, B[1]), B[2], Math.min(85, B[3])];
 }
 // start each drag at the detail level this device managed last time
 function startMoving() { if (!S.moving) { S.boost = S.learned || 0; S.fast = 0; S.moving = true; } }
@@ -1046,11 +1096,11 @@ function boundsHas(f, g) {
   if (g[1] < s - 0.01 || g[1] > n + 0.01) return false;
   return w <= e ? (g[0] >= w - 0.01 && g[0] <= e + 0.01) : (g[0] >= w || g[0] <= e);
 }
-function shapeAt(part, bx, by) {
+function shapeAt(part, bx, by, role = 'child') {
   const g = part.proj.invert([bx, by]);
   if (!g || isNaN(g[0]) || d3.geoDistance(g, part.center) > Math.PI / 2) return null;
   for (const fl of part.fills) {
-    if (fl.role !== 'child') continue;
+    if (fl.role !== role) continue;
     fl.f._g = fl.g;
     if (boundsHas(fl.f, g) && d3.geoContains(fl.g, g)) return fl.f;
   }
@@ -1072,15 +1122,27 @@ function hitAt(sx, sy, opts = {}) {
     for (const d of part.dots) { const x = d.x * T.s + T.tx, y = d.y * T.s + T.ty, dd = Math.hypot(x - sx, y - sy); if (dd < bd) { bd = dd; best = d.f; } }
     return best;
   }
-  if (part.marks) { let best = null, bd = 18; for (const m of part.marks) { const dd = Math.hypot(m.x - sx, m.y - sy); if (dd < bd) { bd = dd; best = m.f; } } if (best) return best; }
-  let f = shapeAt(part, bx, by);
+  if (part.marks) {
+    let best = null, bd = 18;
+    for (const m of part.marks) { const dd = Math.hypot(m.x - sx, m.y - sy); if (dd < bd) { bd = dd; best = m.f; } }
+    // on a neighbour's land, and nearer to the middle of it than to the ring: the neighbour was meant
+    if (best) { const n = shapeAt(part, bx, by), p = n && n !== best && screenOf(n); return p && Math.hypot(p[0] - sx, p[1] - sy) < bd ? n : best; }
+  }
+  let f = shapeAt(part, bx, by) || (!Q.on && shapeAt(part, bx, by, 'ctx'));      // a territory only when nothing is being asked
   if (f) return f;
   for (const r of [10, 20]) for (let a = 0; a < 8; a++) {
     const x = sx + Math.cos(a * Math.PI / 4) * r, y = sy + Math.sin(a * Math.PI / 4) * r;
     f = shapeAt(part, (x - T.tx) / T.s, (y - T.ty) / T.s);
     if (f) return f;
   }
-  return null;
+  // near the middle of a tiny territory
+  if (Q.on) return null;
+  let best = null, bd = 18;
+  for (const fl of part.fills) {
+    if (fl.role !== 'ctx' || Math.sqrt(fl.f.area) * part.proj.scale() * T.s * RAD > 30 || d3.geoDistance(fl.f.lp, part.center) > 1.5) continue;
+    const p = part.proj(fl.f.lp), dd = Math.hypot(p[0] * T.s + T.tx - sx, p[1] * T.s + T.ty - sy); if (dd < bd) { bd = dd; best = fl.f; }
+  }
+  return best;
 }
 function screenOf(f) {
   const sc = S.scene; if (!sc) return null;
@@ -1134,6 +1196,43 @@ function onTap(x, y) {
   S.sel = f; showCallout(f, [x, y]); markRow(f); request();
 }
 
+// Follows one finger pulling down. The first movement decides: down and allowed = a pull, anything else stays a normal scroll or tap.
+function onPull(box, allowed, h) {
+  let p = null;
+  box.addEventListener('touchstart', e => { p = e.touches.length === 1 && allowed(e) ? { x: e.touches[0].clientX, y: e.touches[0].clientY, last: e.touches[0].clientY } : null; }, { passive: true });
+  box.addEventListener('touchmove', e => {
+    if (!p) return;
+    const t = e.touches[0], dy = t.clientY - p.y;
+    if (!p.on) {
+      if (dy === 0 && t.clientX === p.x) return;
+      if (dy <= Math.abs(t.clientX - p.x) || !e.cancelable) { p = null; return; }
+      p.on = true; h.start(p.y);
+    }
+    e.preventDefault(); p.last = t.clientY; h.move(t.clientY);
+  }, { passive: false });
+  const done = () => { const q = p; p = null; if (q && q.on) h.end(q.last); };
+  box.addEventListener('touchend', done); box.addEventListener('touchcancel', done);
+}
+// iPhones only show a pressed state when the page listens for touches
+document.addEventListener('touchstart', () => { }, { passive: true });
+// Full pages close with a pull down, from the top bar or from content that is at its top. Not "Type in a game": that would lose what was typed.
+for (const ov of document.querySelectorAll('.overlay')) {
+  if (ov.id === 'game') continue;
+  let y0 = 0, s = [];
+  const put = (y, ms) => { ov.style.transition = ms ? 'transform ' + ms + 'ms cubic-bezier(.2,.8,.2,1)' : 'none'; ov.style.transform = y ? 'translateY(' + y + 'px)' : ''; };
+  onPull(ov, e => { const sc = e.target.closest('.td, .sv-list, .help-body'); return !e.target.closest('input, textarea, .schart') && !(sc && sc.scrollTop > 0); }, {
+    start: y => { y0 = y; s = [{ t: now(), y }]; },
+    move: y => { put(Math.max(0, y - y0)); s.push({ t: now(), y }); while (s.length > 2 && now() - s[0].t > 100) s.shift(); },
+    end: y => {
+      const v = (y - s[0].y) / Math.max(16, now() - s[0].t);
+      if (y - y0 < 130 && !(v > 0.5 && y - y0 > 30)) { put(0, 260); return; }
+      const ms = CALM.matches ? 0 : 200;
+      put(innerHeight, ms);
+      setTimeout(() => { ov.querySelector('.sv-bar .textbtn').click(); put(0); }, ms);
+    }
+  });
+}
+
 // ---- bottom sheet
 const sheet = $('#sheet'), sheetHead = $('#sheetHead');
 let sheetState = 'peek', sheetY = 0, det = { peek: 0, half: 0, full: 0, hidden: 0 };
@@ -1160,9 +1259,9 @@ function setSheet(state, anim = true) {
   let drag = null;
   const start = e => {
     if (e.target.closest('button')) return;
-    drag = { y0: e.clientY, s0: sheetY, samples: [{ t: now(), y: e.clientY }], id: e.pointerId };
-    sheet.classList.remove('anim');
+    begin(e.clientY, e.pointerId);
   };
+  const begin = (y, id) => { drag = { y0: y, s0: sheetY, samples: [{ t: now(), y }], id }; sheet.classList.remove('anim'); };
   const move = e => {
     if (!drag || e.pointerId !== drag.id) return;
     const dy = e.clientY - drag.y0;
@@ -1189,6 +1288,12 @@ function setSheet(state, anim = true) {
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', end);
   window.addEventListener('pointercancel', end);
+  // a pull down on the list, when it is already at its top, takes the sheet with it
+  onPull($('#list'), () => sheetState !== 'peek' && $('#list').scrollTop <= 0, {
+    start: y => begin(y, 'list'),
+    move: y => move({ clientY: y, pointerId: 'list', target: sheet }),
+    end: y => end({ clientY: y, pointerId: 'list', target: sheet })
+  });
 })();
 
 function renderSheet() {
@@ -1201,7 +1306,7 @@ function renderSheet() {
   seg.classList.toggle('single', sets.length < 2);
   for (const s of sets) {
     const b = document.createElement('button');
-    b.textContent = setLabel(s); b.classList.toggle('on', s === S.set);
+    b.textContent = setLabel(s); setOn(b, s === S.set);
     b.addEventListener('click', () => { if (S.set === s) return; S.set = s; S.sel = null; hideCallout(); refreshItems(); renderSheet(); rebuild(); });
     seg.appendChild(b);
   }
@@ -1244,7 +1349,7 @@ function placeSummary(viewKey) {
   for (const k in store.s.best) if (k.startsWith(pre)) { n++; const p = store.s.best[k].pct; if (best == null || p > best) best = p; }
   return best == null ? null : { best, n };
 }
-function childKey(f) { return f.kind === 'cont' ? 'k' + f.i : f.kind === 'country' ? 'c' + f.code : f.kind === 'region' ? 'r' + f.i : null; }
+function childKey(f) { return f.kind === 'cont' ? (f.name === 'Antarctica' ? 'cATA' : 'k' + f.i) : f.kind === 'country' ? 'c' + f.code : f.kind === 'region' ? 'r' + f.i : null; }
 
 function renderList() {
   const list = $('#list');
@@ -1345,7 +1450,7 @@ function bringIntoView(f, done, force) {
     if (!force && vis && p[0] > 40 && p[0] < r.w - 40 && p[1] > r.y + 40 && p[1] < r.y + r.h - 40) { if (done) done(); return; }
     S.live = false;
     const from = { ...S.cam }, interp = d3.geoInterpolate([from.lon, from.lat], [to.lon, to.lat]);
-    S.anim = { t0: now(), ms: 650, step(e) { const ll = interp(e); S.cam = { ...S.cam, lon: ll[0], lat: ll[1] }; }, done };
+    S.anim = { t0: now(), ms: CALM.matches ? 1 : 650, step(e) { const ll = interp(e); S.cam = { ...S.cam, lon: ll[0], lat: ll[1] }; }, done };
     request(); return;
   }
   const p = screenOf(f), sc = S.scene;
@@ -1355,7 +1460,7 @@ function bringIntoView(f, done, force) {
   // places in the framed boxes (Alaska…) move with the mainland: just show the whole country again
   if (part.rect) { if (onScreen) { if (done) done(); return; } const to = camForView(S.view); animateCam(to, 450, () => { scheduleCommit(); if (done) done(); }); return; }
   let k = S.cam.k;
-  if (f.kind !== 'city' && f.area) { const size = Math.sqrt(f.area) * k * RAD; if (size < 10) k = Math.min(K_MAX, k * 14 / Math.max(size, 1)); }
+  if (f.kind !== 'city' && f.area) { const size = Math.sqrt(landOf(f)) * k * RAD; if (size < 10) k = Math.min(K_MAX, k * 14 / Math.max(size, 1)); }
   if (onScreen && k === S.cam.k) { if (done) done(); return; }
   animateCam({ lon: f.lp[0], lat: f.lp[1], k, x: r.w / 2, y: r.y + r.h / 2 }, 450, () => { scheduleCommit(); if (done) done(); });
 }
@@ -1364,7 +1469,7 @@ function bringIntoView(f, done, force) {
 const optsEl = $('#opts');
 function openOpts() {
   const o = store.s.opts;
-  for (const seg of optsEl.querySelectorAll('[data-opt]')) for (const b of seg.children) b.classList.toggle('on', +b.dataset.v === o[seg.dataset.opt]);
+  for (const seg of optsEl.querySelectorAll('[data-opt]')) for (const b of seg.children) setOn(b, +b.dataset.v === o[seg.dataset.opt]);
   $('#countOpt').classList.toggle('hidden', S.set !== 'cities');
   optsEl.classList.remove('hidden');
   optsEl.style.bottom = (S.H - sheet.getBoundingClientRect().top + 10) + 'px';
@@ -1374,7 +1479,7 @@ function closeOpts() { optsEl.classList.add('hidden'); $('#optsBtn').classList.r
 $('#optsBtn').addEventListener('click', () => optsEl.classList.contains('hidden') ? openOpts() : closeOpts());
 for (const seg of optsEl.querySelectorAll('[data-opt]')) for (const b of seg.children) b.addEventListener('click', () => {
   store.s.opts[seg.dataset.opt] = +b.dataset.v; store.save();
-  for (const x of seg.children) x.classList.toggle('on', x === b);
+  for (const x of seg.children) setOn(x, x === b);
   if (seg.dataset.opt === 'count' && S.set === 'cities') { refreshItems(); renderList(); $('#count').textContent = S.items.length; rebuild(); }
   renderBest();
 });
@@ -1389,10 +1494,10 @@ function buildSearch() {
   const out = [];
   const add = (f, sub, rank) => out.push({ f, n: norm(f.name), alts: (f.alts || []).map(norm), sub, rank });
   D.conts.forEach(c => add(c, 'Continent', 0));
-  D.countries.forEach(c => add(c, c.cont >= 0 ? D.conts[c.cont].name : '', c.quiz ? 1 : 2));
-  D.regions.forEach(r => add(r, D.countries[r.country].name, 3));
+  D.countries.forEach(c => c.code !== 'ATA' && add(c, c.cont >= 0 ? D.conts[c.cont].name : '', c.quiz ? 1 : 2));
+  D.regions.forEach(r => D.countries[r.country].regions.length > 1 && add(r, D.countries[r.country].name, 3));
   // big cities before small regions of the same name
-  D.cities.forEach(c => add(c, (c.region ? c.region.name + ', ' : '') + D.countries[c.country].name, ((c.rank || 0) <= 3 ? 2.5 : 4) + (c.rank || 0) / 20));
+  D.cities.forEach(c => add(c, (c.region && D.countries[c.country].regions.length > 1 ? c.region.name + ', ' : '') + D.countries[c.country].name, ((c.rank || 0) <= 3 ? 2.5 : 4) + (c.rank || 0) / 20));
   return out;
 }
 function openSearch() {
@@ -1464,7 +1569,7 @@ function startQuiz(mode, only) {
   closeOpts(); hideCallout(); S.sel = null; markRow();
   const o = store.s.opts;
   Object.assign(Q, {
-    on: true, mode, practice: !!only, peek: null, items: shuffle((only || S.items).slice()), i: 0, tries: 0, state: new Map(), score: 0, t0: now(), missed: [],
+    on: true, mode, practice: !!only, peek: null, items: shuffle((only || quizItems()).slice()), i: 0, tries: 0, state: new Map(), score: 0, t0: now(), missed: [],
     outlines: !!o.outlines, maxTries: o.tries, cur: null, blink: null, view: S.view, set: S.set, key: bestKey(mode), lock: false
   });
   if (mode === 'type') { answer.value = ''; answer.placeholder = setLabel(S.set, true); $('#typebar').classList.remove('hidden'); answer.focus(); }
@@ -1499,7 +1604,7 @@ function credit(tries) { return [1, 0.5, 0.25][tries] || 0; }
 function good() {
   const f = Q.cur;
   Q.state.set(f, Q.tries); Q.score += credit(Q.tries);
-  flashHud('ok');
+  flashHud('ok'); say('Right');
   if (Q.mode === 'type') { const pr = $('#prompt'); pr.className = 'prompt ok'; pr.textContent = f.name; }
   if (navigator.vibrate) navigator.vibrate(8);
   Q.lock = true;
@@ -1507,7 +1612,7 @@ function good() {
 }
 function miss(tapped, at) {
   Q.tries++;
-  flashHud('bad');
+  flashHud('bad'); say(Q.tries >= Q.maxTries ? 'Missed ' + Q.cur.name : 'Wrong');
   if (navigator.vibrate) navigator.vibrate([15, 40, 15]);
   if (Q.tries >= Q.maxTries) {
     const f = Q.cur;
@@ -1541,15 +1646,16 @@ function matches(f, text) {
   const n = norm(text);
   if (!n) return false;
   if (norm(f.name) === n) return true;
-  return (f.alts || []).some(a => norm(a) === n);
+  // another name for it, unless that is what another place in this quiz is called
+  return (f.alts || []).some(a => norm(a) === n) && !(Q.on && Q.items.some(o => o !== f && norm(o.name) === n));
 }
 answer.addEventListener('input', () => { if (Q.on && Q.mode === 'type' && !Q.lock && matches(Q.cur, answer.value)) good(); });
 $('#typebar').addEventListener('submit', e => {
   e.preventDefault();
   if (!Q.on || Q.lock || !Q.cur) return;
   const v = answer.value.trim(); if (!v) return;
-  const n = norm(v), names = [Q.cur.name, ...(Q.cur.alts || [])].map(norm);
-  if (names.some(x => x === n || (x.length >= 6 && lev(x, n) <= 1))) { good(); return; }
+  // spelled right or not right: a near miss is often another place (Iceland, Ireland). Accents and capitals do not matter
+  if (matches(Q.cur, v)) { good(); return; }
   const tb = $('#typebar'); tb.classList.remove('bad'); void tb.offsetWidth; tb.classList.add('bad'); setTimeout(() => tb.classList.remove('bad'), 400);
   answer.value = '';
   miss(null);
@@ -1570,7 +1676,7 @@ function finishQuiz() {
   $('#rScore').textContent = pct + '%';
   $('#rMeta').textContent = fmtTime(ms) + (Q.practice ? ' · ' + n + (n === 1 ? ' place' : ' places') : old && !better ? ' · Best ' + old.pct + '%' : better && old ? ' · New best' : '');
   $('#rMissed').innerHTML = ''; $('#rAgain').textContent = Q.practice ? 'Full quiz' : 'Again';
-  showMisses(Q.missed);
+  showMisses(Q.missed); say(pct + '%, ' + (Q.missed.length || 'none') + ' missed');
   answer.blur();
   clearInterval(Q.timer);
   Q.cur = null;

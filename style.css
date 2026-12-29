@@ -1,7 +1,7 @@
 :root {
   --ink: #17271d;
   --ink2: #5b6b61;
-  --ink3: #8a978f;
+  --ink3: #626f67;
   --accent: #2f7d4b;
   --accent-soft: rgba(47, 125, 75, .12);
   --line: rgba(23, 39, 29, .1);
@@ -20,6 +20,7 @@ body { position: fixed; inset: 0; -webkit-user-select: none; user-select: none; 
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
 svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .hidden { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 #map { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
 
@@ -83,11 +84,15 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .seg.small { margin: 0; width: 190px; }
 .seg.small button { height: 28px; font-size: 13px; }
 .seg.single { display: none; }
+/* small buttons take touches a little outside their edges */
+.seg button, .sh-title .hist { position: relative; }
+.seg button::after { content: ""; position: absolute; inset: -6px 0; } .seg.small button::after { inset: -8px 0; } .sh-title .hist::after { content: ""; position: absolute; inset: -4px; }
 
 .actions { display: flex; gap: 10px; margin-top: 12px; }
 .iconbtn { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; color: var(--ink2); transition: transform .15s var(--ease), background .2s; }
 .actions .iconbtn { background: rgba(23, 39, 29, .07); height: 52px; }
 .iconbtn:active, .mode:active, .btn:active, .row:active { transform: scale(.96); }
+.seg button:active, .textbtn:active, .callout:not(.leaf):active, .tdask:active, .tdstats:active, .gmrow:active, .gmhead button:active, .gsug button:active, button.frrow:active, .hrow:active, .smiss:active, .srow2:active, .smore:active, .rlist button:active, .row .go:active { opacity: .5; }
 .iconbtn.on { background: var(--accent-soft); color: var(--accent); }
 .mode {
   flex: 1; height: 52px; border-radius: 14px; background: var(--accent); color: #fff;
@@ -372,6 +377,11 @@ body.sat { background: #090f1a; --glass: rgba(255, 255, 255, .94); }
 .gsug small { color: var(--ink3); font-size: 13px; padding: 4px 2px; }
 #gmSave { margin-top: 18px; }
 
+/* Reduce Motion: everything simply appears; only the two "working" signs keep moving */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .loadbar i, .mtpast.run i { animation-duration: 1.4s !important; animation-iteration-count: infinite !important; }
+}
 /* smallest phones */
 @media (max-width: 350px) {
   .actions .mode svg { display: none; }

@@ -122,7 +122,7 @@ function renderStats() {
   const v = stScope;
   $('#stTitle').textContent = v.lvl === 0 ? 'Stats' : v.title;
   $('#stBack').classList.toggle('hidden', v.lvl === 0);
-  for (const b of $('#stTabs').children) b.classList.toggle('on', b.dataset.t === stTab);
+  for (const b of $('#stTabs').children) setOn(b, b.dataset.t === stTab);
   $('#stBody').classList.toggle('hidden', stTab !== 'progress'); $('#histList').classList.toggle('hidden', stTab !== 'recent');
   if (stTab === 'recent') { renderRecent(); return; }
   const box = $('#stBody'); box.innerHTML = ''; box.scrollTop = 0;

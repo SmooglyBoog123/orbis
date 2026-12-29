@@ -93,7 +93,7 @@ Object.assign(ST, {
     if (g === 1 && !ST.missed.includes(p.n)) ST.missed.push(p.n);
     ST.shown = { km, pts, g, co, hit, due, at };
     if (navigator.vibrate) navigator.vibrate(g >= 3 ? 8 : [15, 40, 15]);
-    flashHud(g >= 3 ? 'ok' : 'bad');
+    flashHud(g >= 3 ? 'ok' : 'bad'); say(fmtKm(km) + ' off, ' + pts + ' points');
     ST.bar(); ST.showBoth();
   },
   // ---- looking back at misses (from the stats page): same globe and markers, nothing is scored
@@ -233,7 +233,7 @@ Object.assign(ST, {
   startSet() {
     if (!S.items.length) return;
     const v = S.view;
-    ST.begin('set', shuffle(S.items.slice()).map(c => { const l = cityLabel(c); return { id: cityId(c), src: { n: l.n, c: l.c, a: c.lat, o: c.lon } }; }), v.lvl ? v.box : null);
+    ST.begin('set', shuffle(quizItems().slice()).map(c => { const l = cityLabel(c); return { id: cityId(c), src: { n: l.n, c: l.c, a: c.lat, o: c.lon } }; }), v.lvl ? v.box : null);
   },
   async startToday(extra) {
     await D.placesReady;
@@ -272,7 +272,7 @@ function renderToday() {
   $('#tdMix').textContent = [p.reviews.length ? p.reviews.length + ' to review' : '', p.fresh ? p.fresh + ' new' : ''].filter(Boolean).join(' · ');
   $('#tdStart').textContent = ST.extra ? 'Keep going' : p.done.n ? 'Continue' : 'Start';
   $('#tdStart').classList.toggle('off', !total);
-  for (const b of $('#tdMin').children) b.classList.toggle('on', +b.dataset.v === L.min);
+  for (const b of $('#tdMin').children) setOn(b, +b.dataset.v === L.min);
   const s = learnStats();
   $('#tdKnown').textContent = s.known; $('#tdLearning').textContent = s.learning; $('#tdMissed').textContent = s.missed;
   const wk = $('#tdWeek'), top = Math.max(1, ...s.week); wk.innerHTML = '';
@@ -403,8 +403,9 @@ $('#bkFile').addEventListener('change', async e => {
     Object.assign(L, { cards: {}, mt: {}, log: {}, min: 20, sec: 14 }, j.learn); historyL(); migrateL(); showExtras(); saveL();
     if (j.guess && j.guess.d) { GS.d = j.guess.d; GS.f = j.guess.f || []; GS.me = j.guess.me; guessIdx = null; saveG(); }
     if (j.quiz) { store.s.best = j.quiz.best || {}; store.s.hist = j.quiz.hist || []; store.save(); }
+    moveSaved();
     renderToday(); renderSheet(); toast('Backup restored');
   } catch (x) { toast('That file isn’t an Orbis backup'); }
 });
 
-(async () => { while (!D.placesReady) await new Promise(r => setTimeout(r, 60)); await D.placesReady; showExtras(); saveL(); ST.renderChip(); autoSync(); })();
+(async () => { while (!D.placesReady) await new Promise(r => setTimeout(r, 60)); await D.placesReady; moveSaved(); showExtras(); saveL(); ST.renderChip(); autoSync(); })();

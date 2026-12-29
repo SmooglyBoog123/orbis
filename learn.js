@@ -68,7 +68,44 @@ L.min = L.min || 20; L.sec = L.sec || 14; delete L.confirm;
 function saveL() { try { localStorage.setItem('orbis.learn.v1', JSON.stringify(L)); } catch (e) { toast('Storage is full'); } }
 // One-time tidy for progress saved before Guess/Sure existed: places only ever right once are checked again,
 // spread out (at most 12 a day, over two weeks or more) so they do not pile up.
-function migrateL() {
+function migrateL() { migrateGuess(); migrateMap(); }
+// Version 23 moved some land (French Guiana has its own page, Crimea is in Ukraine...). Work out again which country and continent
+// the added places are in; nothing learned is touched.
+function migrateMap() {
+  if (L.ver >= 3) return;
+  for (const id in L.mt) { const m = L.mt[id]; delete m.ct; if (['FRA', 'NLD', 'NZL', 'NOR', 'RUS', 'MAR', 'SOL', 'CYN'].includes(m.k)) delete m.k; }
+  L.ver = 3; saveL();
+}
+// The same move, for what is saved by page: scores of a page that now lives elsewhere go along with it. Needs the places loaded; safe to run again.
+function moveSaved() {
+  const to = {}, reg = (code, name) => { const c = D.byCode[code], r = c && c.regions.find(x => x.name === name); return r ? 'r' + r.i : null; };
+  to.cSOL = reg('SOM', 'Somaliland'); to.cCYN = reg('CYP', 'Northern Cyprus');
+  for (const c of D.countries) if (c.regions.length === 1) to['r' + c.regions[0].i] = 'c' + c.code;
+  let n = 0;
+  const best = store.s.best;
+  for (const k of Object.keys(best)) {
+    const i = k.indexOf('|'), t = to[k.slice(0, i)]; if (!t) continue;
+    const nk = t + k.slice(i), a = best[k], b = best[nk];
+    if (!b || a.pct > b.pct || (a.pct === b.pct && a.ms < b.ms)) best[nk] = a;
+    delete best[k]; n++;
+  }
+  for (const r of store.s.hist || []) if (to[r.k]) { r.k = to[r.k]; n++; }
+  if (to[store.s.last]) { store.s.last = to[store.s.last]; n++; }
+  if (n) store.save();
+  // names shown with saved places: only where the old country or the old city name is still written
+  const old = { GUF: 'France', MTQ: 'France', GLP: 'France', REU: 'France', MYT: 'France', BES: 'Netherlands', TKL: 'New Zealand', SOM: 'Somaliland', SAH: 'Morocco', CYP: 'Turkish Republic of Northern Cyprus', UKR: 'Autonomous Republic of Crimea, Russia' };
+  let m = 0;
+  for (const c of D.cities) {
+    const was = old[D.countries[c.country].code]; if (!was && !c.idName) continue;
+    const id = cityId(c), lb = cityLabel(c);
+    for (const x of [L.cards[id], L.mt[id]]) if (x) {
+      if (was && (x.c === was || (was.endsWith('Russia') && /^(Autonomous Republic of Crimea|Sevastopol), Russia$/.test(x.c)))) { x.c = lb.c; m++; }
+      if (c.idName && x.n === c.idName) { x.n = lb.n; m++; }
+    }
+  }
+  if (m) saveL();
+}
+function migrateGuess() {
   if (L.ver >= 2) return;
   const t = Date.now(), once = [];
   for (const id in L.cards) {
@@ -87,7 +124,8 @@ const mtKey = { get: () => { try { return localStorage.getItem('orbis.maptap.key
 
 // ============================================================ matching MapTap places to Orbis places
 const r3 = v => Math.round(v * 1000) / 1000;
-function cityId(c) { return c.sid || 'o:' + norm(c.name) + ':' + c.lat.toFixed(1) + ':' + c.lon.toFixed(1); }
+// idName = the name a place had when progress was first saved under it (Astana is still filed as Nur-Sultan)
+function cityId(c) { return c.sid || 'o:' + norm(c.idName || c.name) + ':' + c.lat.toFixed(1) + ':' + c.lon.toFixed(1); }
 // Same place under a slightly different name? The closer the two spots, the looser the check
 // ("New York City" = "New York", but Newgrange stays itself).
 function sameName(n, c, km) {
@@ -375,6 +413,7 @@ function candidates() {
     if ((c.rank || 0) > 7) continue;
     const id = cityId(c);
     if (L.cards[id] || L.mt[id]) continue;
+    if (D.countries[c.country].code === 'ATA') continue;      // Antarctic stations only come up if MapTap asked for them
     const co = D.countries[c.country], a = av[co.cont];
     const lb = cityLabel(c);
     fresh.push({ id, n: lb.n, c: lb.c, a: r3(c.lat), o: r3(c.lon), pr: 40 - 4 * (c.rank || 0) + ((c.flags & 1) ? 12 : 0) + (a ? clamp(95 - a, 0, 15) : 0) });
