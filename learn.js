@@ -92,6 +92,7 @@ function moveSaved() {
   for (const r of store.s.hist || []) if (to[r.k]) { r.k = to[r.k]; n++; }
   if (to[store.s.last]) { store.s.last = to[store.s.last]; n++; }
   if (n) store.save();
+  seedMedals();
   // names shown with saved places: only where the old country or the old city name is still written
   const old = { GUF: 'France', MTQ: 'France', GLP: 'France', REU: 'France', MYT: 'France', BES: 'Netherlands', TKL: 'New Zealand', SOM: 'Somaliland', SAH: 'Morocco', CYP: 'Turkish Republic of Northern Cyprus', UKR: 'Autonomous Republic of Crimea, Russia' };
   let m = 0;

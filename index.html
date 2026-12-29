@@ -64,7 +64,7 @@
   <div id="tbShow" class="hidden">
     <div class="tbtop"><b id="tbKm"></b><span id="tbPts"></span></div>
     <div id="tbLine" class="tbline hidden"></div>
-    <div class="tbrow"><span id="tbInfo"></span><button id="tbMap" class="btn hidden">Map</button><button id="tbNext" class="btn primary">Next</button></div>
+    <div class="tbrow"><span id="tbInfo"></span><button id="tbNext" class="btn primary">Next</button></div>
   </div>
 </div>
 
@@ -79,6 +79,7 @@
   <div class="card glass" role="dialog" aria-label="Result">
     <div id="rScore" class="rscore"></div>
     <div id="rMeta" class="rmeta"></div>
+    <div id="rMedal" class="rmedal hidden"></div>
     <div id="rMissed" class="rmissed"></div>
     <div id="rList" class="rlist hidden"></div>
     <button id="rFix" class="btn primary wide rfix hidden"></button>
@@ -103,6 +104,7 @@
       <b id="tdN">0</b><small id="tdMix"></small>
       <button id="tdStart" class="btn primary">Start</button>
     </div>
+    <button id="tdMedal" class="tdask hidden"></button>
     <button id="mtAsk" class="tdask hidden"><span></span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
     <div id="mtGame" class="mtgame hidden">
         <div class="gmhead"><button id="gmPrev" aria-label="Earlier game"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><label class="gmday"><span id="gmDay"></span><input id="gmDate" type="date" aria-label="Choose a day"></label><button id="gmNext" aria-label="Later game"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button><b id="gmTotal"></b></div>
@@ -170,9 +172,12 @@
     <p>The button beside Done opens <b>Settings</b>: minutes a day, your MapTap account, theme and backup. With your MapTap key connected, Orbis reads your results and weakest places. It never changes anything there. The key stays on this device.</p>
     <p>Your latest <b>daily game</b> is listed under Start. The arrows step through earlier days, and tapping the date opens a calendar. Tap a place to see every daily guess you have made there: pale pins are older, orange is the one chosen, green is the real spot. Tap a pin or drag along the line to choose another guess. A country&rsquo;s stats show all your daily guesses in that country the same way.</p>
     <p>Past games are read once, slowly, while Orbis is open. The line under Sync, in Settings, shows how far it has got.</p>
-    <p>The <b>Satellite</b> tab shows a place from space, with names. Its <b>Tap quiz</b> asks the same places on the bare picture. Only misses and guesses are added to your reviews, because you already know roughly where to look.</p>
+    <p>The <b>Satellite</b> tab shows a place from space, with names; tap a country or region there to step in. Its <b>Tap quiz</b> asks the same places on the bare picture. Only misses and guesses are added to your reviews, because you already know roughly where to look.</p>
+    <h3>Medals</h3>
+    <p>The chart button next to a country opens its three medals. Tap one to see what it asks, tap it again to start. <b>Bronze</b> is every region, <b>silver</b> the 25 biggest cities, <b>gold</b> both by typing the names, with every place right first time.</p>
+    <p>Each ring closes in three perfect runs: the second a week or more after the first, the third a month or more after that. Your normal quizzes count too. After about six months a medal turns pale until you do one more run.</p>
     <h3>Stats</h3>
-    <p>The chart button next to a place name shows how you are doing there. <b>Known</b> means you should still remember it in three weeks. <b>Typical miss</b> is the middle distance of your first tries. <b>Remembered at review</b> is how often you were right on places Orbis expected you to know; about 85% means the timing is good. Tap a <b>worst miss</b> to see where you tapped (orange) and the real spot (green).</p>
+    <p>The chart button next to a place name shows how you are doing there. <b>Known</b> means you should still remember it in three weeks. <b>Typical miss</b> is the middle distance of your first tries. <b>Remembered at review</b> is how often you were right on places Orbis expected you to know; about 85% means the timing is good.</p>
     <p><b>Friends:</b> add a MapTap nickname, from Today or the Friends card in Stats, to compare 30-day averages. Their pins (blue) join yours on each daily game you have played. Tap a friend twice to remove them.</p>
     <h3>Data</h3>
     <p>Satellite picture: NASA Blue Marble, from NASA EOSDIS GIBS. Theme lettering: IM Fell English, Alegreya, League Gothic and Jost, from Google Fonts.</p>
@@ -188,6 +193,7 @@
 <script src="guesses.js"></script>
 <script src="study.js"></script>
 <script src="stats.js"></script>
+<script src="medals.js"></script>
 <script src="themes.js"></script>
 </body>
 </html>

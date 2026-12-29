@@ -84,6 +84,15 @@ const SAT = (() => {
     if (t && want && t.state === 'idle' && active < PARALLEL) load(t);
     return t;
   }
+  // Tiles that reach past the pole or past 180° are blank there, and the blank bleeds in as a dark smudge or seam: carry the last row and column on.
+  function filled(t, im) {
+    const s = spanOf(t.z), w = Math.round(Math.min(1, (180 - (-180 + t.x * s)) / s) * 512), h = Math.round(Math.min(1, (90 - t.y * s + 90) / s) * 512);
+    if (w >= 512 && h >= 512) return im;
+    const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = cv.height = 512; g.drawImage(im, 0, 0, 512, 512);
+    if (w < 512) g.drawImage(cv, w - 2, 0, 1, 512, w - 1, 0, 513 - w, 512);
+    if (h < 512) g.drawImage(cv, 0, h - 2, 512, 1, 0, h - 1, 512, 513 - h);
+    return cv;
+  }
   function load(t) {
     t.state = 'loading'; active++;
     const im = new Image(), g = gl;
@@ -93,7 +102,7 @@ const SAT = (() => {
       if (gl !== g || !tiles.has(t.k)) return;
       const tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, filled(t, im));
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);

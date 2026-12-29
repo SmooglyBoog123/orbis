@@ -253,7 +253,7 @@ function friendsBlock(mine) {
 // ============================================================ history view: every guess at a place (or in a country), oldest to newest
 // item = { name, sub, tries, sel, day }; day is the game it was opened from, and friends show for that game only
 Object.assign(ST, {
-  looking() { return ST.mode === 'review' || ST.mode === 'hist'; },
+  looking() { return ST.mode === 'hist'; },
   startHist(items, i, back) {
     closeOpts(); hideCallout(); S.sel = null; markRow(); stopMotion();
     Object.assign(ST, { on: true, mode: 'hist', q: items, i: i - 1, back, view: S.view, set: S.set, home: null, lineFor: null });

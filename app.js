@@ -61,7 +61,15 @@ function decodeArc(a, lv) {
     if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y;
     const ch = lv.charCodeAt(i); l[i] = ch < 58 ? ch - 48 : ch - 87;
   }
-  return { c, l, b: [x0, y0, x1, y1] };
+  return y0 > -89.99 ? { c, l, b: [x0, y0, x1, y1] } : closePole(c, l);
+}
+// Antarctica is stored cut open along the 180° line, down to the pole and back. That cut is not a coast: drop it, so the ends meet.
+function closePole(c, l) {
+  const n = l.length, cut = i => i < 0 || i >= n || c[2 * i + 1] < -89.99 || Math.abs(c[2 * i]) > 179.999, keep = [];
+  for (let i = 0; i < n; i++) if (!(cut(i) && cut(i - 1) && cut(i + 1))) keep.push(i);
+  const C = new Float64Array(keep.length * 2), L_ = new Uint8Array(keep.length), b = [1e9, 1e9, -1e9, -1e9];
+  keep.forEach((i, k) => { const x = C[2 * k] = c[2 * i], y = C[2 * k + 1] = c[2 * i + 1]; L_[k] = k && k < keep.length - 1 ? l[i] : 35; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); });
+  return { c: C, l: L_, b };
 }
 async function getJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error(u); return r.json(); }
 
@@ -327,13 +335,16 @@ const reachOf = v => reach(v.lvl === 3 ? v.region : v.country);
 // Quizzes ask only what is in the opening view; far islands can be looked at but are not asked.
 // Tiny places the source confused with a big namesake (Natal in the Amazon), and doubles: only there if MapTap or Today brought them up.
 const hidden = c => (c.flags & 4) > 0 && (typeof L === 'undefined' || !L.mt[cityId(c)] && !L.cards[cityId(c)]);      // learn.js may still be loading
-function quizItems() {
-  const v = S.view; if (v.lvl < 2) return S.items;
-  const m = v.lvl === 3 ? Math.max(0.3, (v.box[3] - v.box[1]) * 0.15) : 0.5, near = S.items.filter(f => inViewLp(v, f.lp, m));
-  return near.length ? near : S.items;
+function quizItems(v = S.view, items = S.items) {
+  if (v.lvl < 2) return items;
+  const m = v.lvl === 3 ? Math.max(0.3, (v.box[3] - v.box[1]) * 0.15) : 0.5, near = items.filter(f => inViewLp(v, f.lp, m));
+  return near.length ? near : items;
 }
-function countFor(set) { const c = store.s.opts.count; return set === 'cities' && c > 0 ? c : Infinity; }
-function itemsOf(v, set) {
+// A medal quiz (medals.js) brings its own options: RUN = { f country, i medal, o options }
+let RUN = null;
+const optsNow = () => RUN ? { ...store.s.opts, ...RUN.o } : store.s.opts;
+function countFor(set, c = optsNow().count) { return set === 'cities' && c > 0 ? c : Infinity; }
+function itemsOf(v, set, count) {
   set = baseSet(set, v);
   if (set === 'continents') return D.conts.slice();
   if (set === 'countries') return D.countries.filter(c => c.quiz && (v.lvl === 0 || c.cont === v.cont.i)).sort((a, b) => a.name.localeCompare(b.name));
@@ -343,7 +354,7 @@ function itemsOf(v, set) {
     const src = v.lvl === 3 ? v.region.cities : v.country.cities;
     const m = v.lvl === 3 ? Math.max(0.3, (v.box[3] - v.box[1]) * 0.15) : 0.5;
     // biggest first; places added from MapTap are ranked by population too (see fillPop in learn.js)
-    return src.filter(c => !hidden(c) && (inViewLp(v, c.lp, m) || (!v.insets && inBox(c.lp[0], c.lp[1], reachOf(v), 0.3)))).slice(0, countFor(set));
+    return src.filter(c => !hidden(c) && (inViewLp(v, c.lp, m) || (!v.insets && inBox(c.lp[0], c.lp[1], reachOf(v), 0.3)))).slice(0, countFor(set, count));
   }
   return [];
 }
@@ -366,7 +377,7 @@ const S = {
   view: null, set: null, items: [], itemSet: new Set(),
   cam: { lon: 10, lat: 25, k: 200, x: 0, y: 0 }, globe: true,
   T: { s: 1, tx: 0, ty: 0 }, scene: null, live: false, anim: null, inertia: null,
-  sel: null, selAt: null, callout: null, pulse: 0, busy: 0, boost: 0, moving: false, setFor: {}
+  sel: null, selAt: null, callout: null, pulse: 0, busy: 0, boost: 0, moving: false
 };
 const COL = {
   space: '#e6edf0', sea: '#a9d3e5', seaEdge: 'rgba(60,110,130,.25)', grat: 'rgba(255,255,255,.35)',
@@ -527,7 +538,8 @@ function fastProjector(proj) {
     for (let i = 0; i < pts.length; i++) {
       const lon = pts[i][0], lat = pts[i][1];
       if (pen) {
-        const dl = lon - pl, da = lat - pa, m = Math.max(Math.abs(dl), Math.abs(da));
+        // across the 180° line the short way round
+        const dl = Math.abs(lon - pl) > 180 ? wrap(lon - pl) : lon - pl, da = lat - pa, m = Math.max(Math.abs(dl), Math.abs(da));
         if (m > step) {
           const n = Math.min(200, Math.ceil(m / step));
           for (let j = 1; j < n; j++) { if (!put(pl + dl * j / n, pa + da * j / n)) { if (!line) return false; pen = false; break; } ctx.lineTo(x, y); }
@@ -780,20 +792,22 @@ function draw(t) {
 let satIn = 0;
 function drawSat(sc, t) {
   if (!SAT.draw()) { satIn = 0; return false; }
-  const c = ctx, T = S.T, part = sc.parts[0], focus = part.fills.filter(f => f.role === 'focus');
+  // Antarctica: nothing around it to dim, and its outline leaves out the ice shelves, which would turn grey
+  const c = ctx, T = S.T, part = sc.parts[0], ice = S.view.country && S.view.country.code === 'ATA', focus = part.fills.filter(f => f.role === 'focus');
   c.clearRect(0, 0, S.W, S.H);
   if (!satIn) satIn = t;
   const a = CALM.matches ? 1 : clamp((t - satIn) / 350, 0, 1); if (a < 1) request();
   c.setTransform(S.dpr * T.s, 0, 0, S.dpr * T.s, S.dpr * T.tx, S.dpr * T.ty);
   const dim = new Path2D(); dim.rect(-S.W * 4, -S.H * 4, S.W * 9, S.H * 9);
   for (const f of focus) dim.addPath(f.path);
-  c.globalAlpha = a; c.fillStyle = 'rgba(8,14,24,.56)'; c.fill(dim, 'evenodd');
+  c.globalAlpha = a; c.fillStyle = 'rgba(8,14,24,.56)'; if (!ice) c.fill(dim, 'evenodd');
   c.lineJoin = 'round'; c.lineCap = 'round';
   // borders inside: country lines on a continent, states and provinces in a country
-  if (S.view.lvl < 3) for (const ln of part.lines.slice(1, 2)) { c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = (S.view.lvl === 1 ? 1 : .8) / T.s; c.stroke(ln.path); }
-  if (S.view.lvl > 1) for (const f of focus) { c.strokeStyle = 'rgba(0,0,0,.4)'; c.lineWidth = 3.4 / T.s; c.stroke(f.path); c.strokeStyle = '#fff'; c.lineWidth = 1.5 / T.s; c.stroke(f.path); }
-  const picked = focus.find(f => f.f === S.sel);
-  if (picked) { c.strokeStyle = PC.out; c.lineWidth = 2.6 / T.s; c.stroke(picked.path); }
+  if (S.view.lvl < 3) for (const ln of part.lines.slice(1, 2)) { c.strokeStyle = 'rgba(255,255,255,.72)'; c.lineWidth = 1 / T.s; c.stroke(ln.path); }
+  if (S.view.lvl > 1 && !ice) for (const f of focus) { c.strokeStyle = 'rgba(0,0,0,.4)'; c.lineWidth = 3.4 / T.s; c.stroke(f.path); c.strokeStyle = '#fff'; c.lineWidth = 1.5 / T.s; c.stroke(f.path); }
+  let picked = (focus.find(f => f.f === S.sel) || {}).path;
+  if (S.sel && S.sel.kind === 'region' && S.sel.polys) { setCull(null); picked = new Path2D(); d3.geoPath(part.proj).context(picked)(geomOf(S.sel, part.lv)); }
+  if (picked) { c.strokeStyle = PC.out; c.lineWidth = 2.6 / T.s; c.stroke(picked); }
   c.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
   drawMarks(part, t, T);
   satNames(part, T);
@@ -926,11 +940,9 @@ async function go(v, opts = {}) {
     busy(-1);
   }
   S.view = v;
-  // each place remembers the tab it was last on (US → States, not Cities after visiting Texas)
-  const sets = setsOf(v);
-  let set = S.set === 'satellite' && sets.includes('satellite') && opts.set !== 'regions' ? 'satellite' : opts.set && sets.includes(opts.set) ? opts.set : S.setFor[v.key];
-  if (!set || !sets.includes(set)) set = (v.lvl === 0 && S.set === 'countries') ? 'countries' : sets[0];
-  S.set = set; S.setFor[v.key] = set;
+  // a place opens on its first tab. Satellite stays on only while stepping in or out from it, and never at World
+  const sets = setsOf(v), near = prev && prev.lvl && v.lvl && (parentOf(v).key === prev.key || parentOf(prev).key === v.key);
+  S.set = sets.includes(opts.set) ? opts.set : S.set === 'satellite' && near ? 'satellite' : sets[0];
   refreshItems();
   store.s.last = v.key; store.save();
   renderSheet();
@@ -1165,6 +1177,13 @@ function shapeAt(part, bx, by, role = 'child') {
   }
   return null;
 }
+function regionAt(part, bx, by) {
+  const g = part.proj.invert([bx, by]), rs = S.view.country.regions;
+  if (!g || isNaN(g[0]) || rs.length < 2) return null;
+  setCull(null);
+  return rs.find(r => r.polys && !r.skip && Math.abs(wrap(g[0] - (featBox(r)[0] + featBox(r)[2]) / 2)) <= (featBox(r)[2] - featBox(r)[0]) / 2 + .1 && g[1] >= featBox(r)[1] - .1 && g[1] <= featBox(r)[3] + .1 && d3.geoContains(geomOf(r, part.lv), g)) || null;
+}
+const featBox = r => reach(r);
 // Is this point on the earth at all? Past the edge, the projection answers with the nearest point on the rim,
 // so a tap in the empty space would count as whatever lies there. The far-part boxes are maps of their own.
 function onEarth(sx, sy) {
@@ -1177,10 +1196,11 @@ function hitAt(sx, sy, opts = {}) {
   if (!onEarth(sx, sy)) return null;
   const T = S.T, bx = (sx - T.tx) / T.s, by = (sy - T.ty) / T.s, part = partAt(bx, by);
   if (isDotSet(S.set)) {
-    let best = null, bd = opts.radius || 24;
+    let best = null, bd = opts.radius || (S.set === 'satellite' && !Q.on ? 16 : 24);
     for (const d of part.dots) { const x = d.x * T.s + T.tx, y = d.y * T.s + T.ty, dd = Math.hypot(x - sx, y - sy); if (dd < bd) { bd = dd; best = d.f; } }
-    // on a continent's satellite picture the countries can be picked too
-    return best || (S.set === 'satellite' && !Q.on && S.view.lvl === 1 ? shapeAt(part, bx, by, 'focus') : null);
+    // on the satellite picture, countries of a continent and regions of a country can be picked too
+    if (best || S.set !== 'satellite' || Q.on) return best;
+    return S.view.lvl === 1 ? shapeAt(part, bx, by, 'focus') : S.view.lvl === 2 ? regionAt(part, bx, by) : null;
   }
   if (part.marks) {
     let best = null, bd = 18;
@@ -1376,11 +1396,11 @@ function renderSheet() {
 }
 function pickSet(s) {
   const frame = S.set === 'satellite' || s === 'satellite';
-  S.set = s; S.setFor[S.view.key] = s; S.sel = null; satIn = 0; hideCallout(); refreshItems(); renderSheet();
+  S.set = s; S.sel = null; satIn = 0; hideCallout(); refreshItems(); renderSheet();
   if (frame) refit(); else rebuild();      // the two pictures are framed differently
 }
 function bestKey(mode) {
-  const o = mode === 'sat' ? { outlines: 1, tries: 1, count: store.s.opts.count } : store.s.opts;
+  const o = mode === 'sat' ? { outlines: 1, tries: 1, count: store.s.opts.count } : optsNow();
   return [S.view.key, baseSet(), mode, o.outlines, o.tries, baseSet() === 'cities' ? o.count : ''].join('|');
 }
 function renderBest() {
@@ -1622,7 +1642,7 @@ $('#helpClose').addEventListener('click', () => { $('#help').classList.add('hidd
 $('#resetBtn').addEventListener('click', e => {
   const b = e.currentTarget;
   if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again to reset'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Reset scores'; }, 3000); return; }
-  store.s.best = {}; store.s.hist = []; store.save(); renderBest(); renderList(); delete b.dataset.armed; b.textContent = 'Scores reset';
+  store.s.best = {}; store.s.hist = []; store.s.med = {}; store.save(); renderBest(); renderList(); delete b.dataset.armed; b.textContent = 'Scores reset';
 });
 
 // ============================================================ quiz
@@ -1634,7 +1654,7 @@ function startQuiz(mode, only) {
   if (!S.items.length || S.anim) return;
   if (mode === 'sat') { ST.startSet(); return; }
   closeOpts(); hideCallout(); S.sel = null; markRow();
-  const o = store.s.opts;
+  const o = optsNow();
   Object.assign(Q, {
     on: true, mode, practice: !!only, peek: null, items: shuffle((only || quizItems()).slice()), i: 0, tries: 0, state: new Map(), score: 0, t0: now(), missed: [],
     outlines: !!o.outlines, maxTries: o.tries, cur: null, blink: null, view: S.view, set: S.set, key: bestKey(mode), lock: false
@@ -1739,10 +1759,13 @@ function finishQuiz() {
   const hist = store.s.hist || (store.s.hist = []);
   if (!Q.practice) hist.unshift({ k: Q.view.key, t: Q.view.title, s: Q.set, sl: setLabel(Q.set), m: Q.mode, o: Q.outlines ? 1 : 0, tr: Q.maxTries, n: Q.set === 'cities' ? n : 0, p: pct, ms, d: Date.now() });
   if (hist.length > 300) hist.length = 300;
+  // every place right first time may move a medal
+  const perfect = !Q.missed.length && Q.score === n, moved = perfect && !Q.practice && Q.view.lvl === 2 ? noteRun(Q.view.country, Q.set, Q.mode, n, Date.now()) || [] : [];
   store.save();
   $('#rScore').textContent = pct + '%';
   $('#rMeta').textContent = fmtTime(ms) + (Q.practice ? ' · ' + n + (n === 1 ? ' place' : ' places') : old && !better ? ' · Best ' + old.pct + '%' : better && old ? ' · New best' : '');
   $('#rMissed').innerHTML = ''; $('#rAgain').textContent = Q.practice ? 'Full quiz' : 'Again';
+  medalResult(perfect, moved);
   showMisses(Q.missed); say(pct + '%, ' + (Q.missed.length || 'none') + ' missed');
   answer.blur();
   clearInterval(Q.timer);
@@ -1774,7 +1797,7 @@ function peekMiss(f) {
 }
 $('#peekBack').addEventListener('click', () => { Q.peek = null; $('#peekbar').classList.add('hidden'); $('#result').classList.remove('hidden'); request(); });
 $('#rFix').addEventListener('click', () => { const mode = Q.mode, only = Q.missed.slice(); $('#result').classList.add('hidden'); stopMotion(); endQuiz(true); startQuiz(mode, only); });
-$('#rAgain').addEventListener('click', () => { if (ST.on) { ST.again(); return; } const mode = Q.mode; $('#result').classList.add('hidden'); stopMotion(); endQuiz(true); startQuiz(mode); });
+$('#rAgain').addEventListener('click', () => { if (ST.on) { ST.again(); return; } if (medalAgain()) return; const mode = Q.mode; $('#result').classList.add('hidden'); stopMotion(); endQuiz(true); startQuiz(mode); });
 $('#rDone').addEventListener('click', () => { if (ST.on) { ST.quit(); return; } $('#result').classList.add('hidden'); endQuiz(); });
 function endQuiz(quick) {
   clearInterval(Q.timer);
@@ -1783,6 +1806,7 @@ function endQuiz(quick) {
   $('#hud').classList.add('hidden'); $('#typebar').classList.add('hidden');
   for (const s of ['#searchBtn', '#todayBtn']) $(s).classList.remove('hidden');
   hideCallout();
+  if (RUN) { RUN = null; refreshItems(); }
   renderSheet();
   setSheet('peek');
   if (!quick) refit(); else rebuild();

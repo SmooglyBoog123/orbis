@@ -96,28 +96,6 @@ Object.assign(ST, {
     flashHud(g >= 3 ? 'ok' : 'bad'); say(fmtKm(km) + ' off, ' + pts + ' points');
     ST.bar(); ST.showBoth();
   },
-  // ---- looking back at misses (from the stats page): same globe and markers, nothing is scored
-  startReview(list, i, back) {
-    closeOpts(); hideCallout(); S.sel = null; markRow(); stopMotion();
-    Object.assign(ST, { on: true, barH: 0, mode: 'review', q: list, i: i - 1, back, view: S.view, set: S.set, home: null });
-    document.body.classList.add('sat');
-    S.globe = true; S.live = false; S.moving = false; S.scene = null;
-    for (const s of ['#back', '#searchBtn', '#todayBtn']) $(s).classList.add('hidden');
-    $('#hud').classList.remove('hidden'); tapbar.classList.remove('hidden');
-    setSheet('hidden');
-    S.cam = globeCam(list[i].at[0], clamp(list[i].at[1], -60, 60));
-    ST.nextMiss();
-  },
-  nextMiss() {
-    if (++ST.i >= ST.q.length) { ST.quit(true); return; }
-    const m = ST.q[ST.i], pr = $('#prompt');
-    ST.cur = { n: m.name, c: m.sub }; ST.pin = m.tap;
-    pr.className = 'prompt'; pr.textContent = m.name; pr.appendChild(Object.assign(document.createElement('small'), { textContent: m.sub }));
-    $('#qcount').textContent = (ST.i + 1) + '/' + ST.q.length; $('#qtime').textContent = m.date;
-    $('#qprog').style.width = ((ST.i + 1) / ST.q.length * 100) + '%';
-    ST.shown = { km: m.km, pts: m.pts, co: countryOf(m.id, m.at[1], m.at[0]), hit: m.tap ? countryAt(m.tap[0], m.tap[1]) : null, due: null, at: m.at };
-    ST.bar(); ST.showBoth();
-  },
   // turn and zoom the globe so the guess and the real place are both in view
   showBoth() {
     const r = availRect(), g = globeCam(0, 0), at = ST.shown.at, R = Math.min(r.w, r.h) * 0.34;
@@ -132,18 +110,10 @@ Object.assign(ST, {
     const s = ST.shown;
     $('#tbAsk').classList.toggle('hidden', !!s); $('#tbShow').classList.toggle('hidden', !s);
     for (const b of ['#tbGuess', '#tbSure']) $(b).classList.toggle('off', !ST.pin);
-    $('#tbMap').classList.toggle('hidden', ST.mode !== 'review');
     $('#tbNext').textContent = ST.looking() && ST.i === ST.q.length - 1 ? 'Done' : 'Next';
     $('#tbLine').classList.add('hidden');
     if (!s) return;
     if (ST.mode === 'hist') { ST.barHist(); return; }
-    if (ST.mode === 'review') {
-      const m = ST.q[ST.i], pt = $('#tbPts');
-      $('#tbKm').textContent = m.km == null ? 'Real spot' : fmtKm(m.km) + (m.tap ? ' ' + bearing(s.at, m.tap) + ' of it' : ' off');
-      pt.textContent = Math.round(m.pts); pt.className = 'tpts ' + scoreClass(m.pts);
-      $('#tbInfo').textContent = [m.tap ? (s.hit && s.co && s.hit === s.co ? 'Right country' : s.hit ? 'You tapped ' + s.hit.name : 'You tapped the sea') : 'Tap not saved', m.src, m.misses > 1 ? 'Missed ' + m.misses + ' times' : ''].filter(Boolean).join(' · ');
-      return;
-    }
     $('#tbKm').textContent = fmtKm(s.km) + (s.km > 30 ? ' ' + bearing(s.at, ST.pin) + ' of it' : ' away');
     const pt = $('#tbPts'); pt.textContent = s.pts; pt.className = 'tpts ' + scoreClass(s.pts);
     const parts = [];
@@ -212,6 +182,7 @@ Object.assign(ST, {
     $('#rMeta').textContent = 'points per tap · ' + n + (n === 1 ? ' place' : ' places') + ' · ' + fmtTime(ms);
     const m = $('#rMissed'); m.innerHTML = '';
     if (ST.missed.length) { const b = document.createElement('b'); b.textContent = ST.missed.join(', '); m.appendChild(b); }
+    $('#rMedal').classList.add('hidden');
     $('#rAgain').textContent = ST.mode === 'today' ? 'Keep going' : 'Again'; showMisses([]);
     tapbar.classList.add('hidden');
     $('#result').classList.remove('hidden');
@@ -249,8 +220,7 @@ Object.assign(ST, {
 });
 $('#tbSure').addEventListener('click', () => ST.answer(false));
 $('#tbGuess').addEventListener('click', () => ST.answer(true));
-$('#tbNext').addEventListener('click', () => { stopMotion(); if (ST.mode === 'review') ST.nextMiss(); else if (ST.mode === 'hist') ST.nextHist(); else ST.next(); });
-$('#tbMap').addEventListener('click', () => { const c = ST.q[ST.i].city; ST.back = null; ST.quit(true); jumpTo(c); });
+$('#tbNext').addEventListener('click', () => { stopMotion(); if (ST.mode === 'hist') ST.nextHist(); else ST.next(); });
 document.addEventListener('keydown', e => { if (!ST.on || e.repeat || !(e.key === 'Enter' || e.key === ' ')) return; if (ST.shown) { e.preventDefault(); $('#tbNext').click(); } else if (ST.pin) { e.preventDefault(); ST.answer(false); } });
 
 // ============================================================ Today
@@ -282,7 +252,7 @@ function renderToday() {
     l.textContent = i === 0 ? 'Today' : new Date(addDays(Date.now(), i)).toLocaleDateString([], { weekday: 'short' });
     d.append(b, i_, l); wk.appendChild(d);
   });
-  renderMt();
+  renderMt(); renderDue();
 }
 for (const b of $('#tdMin').children) b.addEventListener('click', () => { L.min = +b.dataset.v; saveL(); renderToday(); });
 
@@ -402,7 +372,7 @@ $('#bkFile').addEventListener('change', async e => {
     for (const k in L) delete L[k];
     Object.assign(L, { cards: {}, mt: {}, log: {}, min: 20, sec: 14 }, j.learn); historyL(); migrateL(); showExtras(); saveL();
     if (j.guess && j.guess.d) { GS.d = j.guess.d; GS.f = j.guess.f || []; GS.me = j.guess.me; guessIdx = null; saveG(); }
-    if (j.quiz) { store.s.best = j.quiz.best || {}; store.s.hist = j.quiz.hist || []; store.save(); }
+    if (j.quiz) { store.s.best = j.quiz.best || {}; store.s.hist = j.quiz.hist || []; store.s.med = j.quiz.med || {}; store.s.medv = j.quiz.medv || 0; store.save(); }
     moveSaved();
     renderToday(); renderSheet(); toast('Backup restored');
   } catch (x) { toast('That file isn’t an Orbis backup'); }
