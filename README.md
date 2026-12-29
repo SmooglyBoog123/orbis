@@ -22,7 +22,7 @@ Phone geography quizzes from the globe down to cities. Plain HTML/CSS/JS for Git
 - After a Click or Type quiz, a missed place can be opened on the map (`peekMiss`), or only the missed ones practised (`startQuiz(mode, only)`); practice rounds save no score.
 - A city's name on the map shows its number of daily guesses and opens them (`guessesAt`).
 - A MapTap result counts as a review. **Type in a game** does the same by hand.
-- **Satellite** on a Cities or Capitals tab quizzes that place on the same globe; only misses and guesses go into the reviews.
+- **Satellite** is a tab of every continent, country and region (`drawSat`, `satNames` in app.js): the NASA picture with everything around the place dimmed, and names. It shows the places of Cities (or Capitals) and its scores are saved under that name (`baseSet`). Its **Tap quiz** asks them on the bare globe; only misses and guesses go into the reviews.
 
 ## Files
 - `index.html`, `style.css`, `app.js` – the app (sections listed at the top of app.js).
@@ -41,7 +41,7 @@ Borders come from Natural Earth 1:10m states/provinces (public domain), the same
 
 Far parts get framed boxes in the country view: USA (Alaska, Hawaii), Spain (Canaries), Portugal (Azores, Madeira), Ecuador (Galápagos) – set in `InsetBoxes` / `BoxOverride` in OrbisBuild.cs.
 
-**Where Orbis differs from Natural Earth** (tables at the top of OrbisBuild.cs): `OwnPage` = faraway parts get their own page on the continent they are in (French Guiana, Martinique, Guadeloupe, Réunion, Mayotte, Caribbean Netherlands, Tokelau, Bouvet Island); `Belongs` = Somaliland in Somalia, Northern Cyprus in Cyprus, Crimea and Sevastopol in Ukraine, and all of Western Sahara south of 27°40' N in Western Sahara (`Cuts` splits the two Moroccan regions that cross it); `Capitals`, `AddCities`, `Renamed` (the old name stays as `idName`, which saved progress is filed under), `CountryAlso` / `CityAlso` = everyday names. The build report says REGION ORDER BROKEN if saved scores would move.
+**Where Orbis differs from Natural Earth** (tables at the top of OrbisBuild.cs): `OwnPage` = faraway parts get their own page on the continent they are in (French Guiana, Martinique, Guadeloupe, Réunion, Mayotte, Caribbean Netherlands, Tokelau, Bouvet Island); `Belongs` = Somaliland in Somalia, Northern Cyprus in Cyprus, Crimea and Sevastopol in Ukraine, and all of Western Sahara south of 27°40' N in Western Sahara (`Cuts` splits the two Moroccan regions that cross it); `Capitals`, `AddCities`, `Renamed` (the old name stays as `idName`, which saved progress is filed under), `CountryAlso` / `CityAlso` = everyday names; `RegionNames` = English region names; `NotAsked` = slivers that are drawn but never asked; `Doubtful` = hamlets with a namesake's population and second copies of a city, hidden (flag 4) unless the player's own data has them; `PopFix` = corrected sizes. The build report says REGION ORDER BROKEN if saved scores would move.
 
 Other far islands stay with their country: the map can be moved to them (`reach` in app.js) and springs back beyond, but quizzes ask only what is in the opening view (`quizItems`). Territories are grey, can be tapped and opened, and are never asked.
 

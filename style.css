@@ -266,14 +266,10 @@ body.kb .sv-help { display: none; }
 
 /* satellite practice */
 #sat { position: fixed; inset: 0; width: 100%; height: 100%; display: none; pointer-events: none; }
-body.sat #sat { display: block; }
+body.sat #sat, body.satv #sat { display: block; }
+body.satv { --glass: rgba(255, 255, 255, .88); }
 body.sat { background: #090f1a; --glass: rgba(255, 255, 255, .94); }
 .mode b { white-space: nowrap; }
-.actions:has(.mode[data-mode="sat"]:not(.hidden)) { gap: 7px; }
-.actions:has(.mode[data-mode="sat"]:not(.hidden)) .mode { gap: 5px; padding: 0 8px; flex: 1 1 auto; }
-.actions:has(.mode[data-mode="sat"]:not(.hidden)) .mode b { font-size: 15px; }
-.actions:has(.mode[data-mode="sat"]:not(.hidden)) .mode small { display: none; }
-.actions:has(.mode[data-mode="sat"]:not(.hidden)) .mode svg { width: 18px; height: 18px; flex: none; }
 .srow .pill { min-width: 70px; padding: 0 7px; }
 .tapbar { position: fixed; left: 10px; right: 10px; bottom: calc(10px + var(--sb)); z-index: 6; border-radius: 20px; padding: 10px; max-width: 560px; margin: 0 auto; }
 .tbrow { display: flex; gap: 10px; align-items: center; }

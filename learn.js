@@ -239,7 +239,7 @@ async function fillPop() {
   if (found) refreshCities();
 }
 function refreshCities() {
-  if (!S.view || Q.on || ST.on || S.view.lvl < 2 || S.set !== 'cities') return;
+  if (!S.view || Q.on || ST.on || S.view.lvl < 2 || baseSet() !== 'cities') return;
   refreshItems(); renderSheet(); rebuild();
 }
 // after a sync: add what is new and refresh what is on screen
@@ -410,7 +410,7 @@ function candidates() {
   }
   const av = contAverages();
   for (const c of D.cities) {
-    if ((c.rank || 0) > 7) continue;
+    if ((c.rank || 0) > 7 || (c.flags & 4)) continue;
     const id = cityId(c);
     if (L.cards[id] || L.mt[id]) continue;
     if (D.countries[c.country].code === 'ATA') continue;      // Antarctic stations only come up if MapTap asked for them

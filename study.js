@@ -19,7 +19,7 @@ function dueText(u) {
 Object.assign(ST, {
   begin(mode, queue, home) {
     closeOpts(); hideCallout(); S.sel = null; markRow(); stopMotion();
-    Object.assign(ST, { on: true, barH: 0, mode, q: queue, i: -1, pin: null, shown: null, home: home || null, sum: 0, count: 0, missed: [], t0: now(), again_: {}, view: S.view, set: S.set });
+    Object.assign(ST, { on: true, barH: 0, mode, q: queue, i: -1, pin: null, shown: null, home: home || null, sum: 0, count: 0, missed: [], t0: now(), again_: {}, view: S.view, set: baseSet() });
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
     document.body.classList.add('sat');
     S.globe = true; S.live = false; S.moving = false; S.scene = null;
@@ -358,7 +358,7 @@ function openGame() {
       r.city = null; p.classList.remove('ok'); sug.innerHTML = '';
       const n = norm(p.value); if (n.length < 2) return;
       const hits = [];
-      for (const c of D.cities) { const q = norm(c.name); const k = q === n ? 0 : q.startsWith(n) ? 1 : c.alts.some(a => norm(a).startsWith(n)) ? 2 : -1; if (k >= 0) hits.push([k * 100 + (c.rank || 0), c]); }
+      for (const c of D.cities) { if (hidden(c)) continue; const q = norm(c.name); const k = q === n ? 0 : q.startsWith(n) ? 1 : c.alts.some(a => norm(a).startsWith(n)) ? 2 : -1; if (k >= 0) hits.push([k * 100 + (c.rank || 0), c]); }
       hits.sort((a, b) => a[0] - b[0]);
       for (const [, c] of hits.slice(0, 4)) {
         const l = cityLabel(c), b = document.createElement('button'); b.type = 'button'; b.textContent = l.n + ', ' + l.c;
