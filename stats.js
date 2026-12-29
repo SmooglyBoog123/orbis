@@ -121,8 +121,6 @@ function renderStats() {
   const box = $('#stBody'); box.innerHTML = ''; box.scrollTop = 0;
   const all = placeResults(), mine = all.filter(p => inScope(p.co, v)), known = mine.filter(p => p.known).length;
 
-  if (v.lvl === 0) box.append(...medalStats());
-  else if (v.lvl === 2 && v.country.quiz) box.append(medalCard(v.country));
   if (v.lvl === 0) {
     // 1 places known
     snapDay();
@@ -151,7 +149,7 @@ function renderStats() {
       if (s.cur.sure != null) sc.append(rowOf('Right when Sure', s.cur.sure + '%', was(s.was.sure, '%')));
     } else sc.append(el('p', 'snote', 'Shows after 10 taps in Today. ' + s.cur.n + ' so far.'));
     box.append(sc);
-  } else if (mine.length) {
+  } else {
     const c = card('Places known', known, 'of ' + mine.length + ' met');
     const bar = el('div', 'sbar'), f = el('i'); f.style.width = (mine.length ? known / mine.length * 100 : 0) + '%'; bar.append(f); c.append(bar);
     box.append(c);
@@ -192,7 +190,7 @@ function renderStats() {
       box.append(c);
     }
   }
-  if (v.lvl === 2) { const b = el('button', 'btn wide', 'Practice ' + v.title); b.addEventListener('click', () => { closeStats(); if (!$('#today').classList.contains('hidden')) closeToday(); go(v, { set: 'cities' }); }); box.append(b); }
+  if (v.lvl === 2) { const b = el('button', 'btn primary wide', 'Practice ' + v.title); b.addEventListener('click', () => { closeStats(); if (!$('#today').classList.contains('hidden')) closeToday(); go(v, { set: 'cities' }); }); box.append(b); }
 }
 function closeStats() { $('#history').classList.add('hidden'); startSpin(); }
 $('#histBtn').addEventListener('click', () => openStats(S.view));

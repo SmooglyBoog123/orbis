@@ -335,16 +335,13 @@ const reachOf = v => reach(v.lvl === 3 ? v.region : v.country);
 // Quizzes ask only what is in the opening view; far islands can be looked at but are not asked.
 // Tiny places the source confused with a big namesake (Natal in the Amazon), and doubles: only there if MapTap or Today brought them up.
 const hidden = c => (c.flags & 4) > 0 && (typeof L === 'undefined' || !L.mt[cityId(c)] && !L.cards[cityId(c)]);      // learn.js may still be loading
-function quizItems(v = S.view, items = S.items) {
-  if (v.lvl < 2) return items;
-  const m = v.lvl === 3 ? Math.max(0.3, (v.box[3] - v.box[1]) * 0.15) : 0.5, near = items.filter(f => inViewLp(v, f.lp, m));
-  return near.length ? near : items;
+function quizItems() {
+  const v = S.view; if (v.lvl < 2) return S.items;
+  const m = v.lvl === 3 ? Math.max(0.3, (v.box[3] - v.box[1]) * 0.15) : 0.5, near = S.items.filter(f => inViewLp(v, f.lp, m));
+  return near.length ? near : S.items;
 }
-// A medal quiz (medals.js) brings its own options: RUN = { f country, i medal, o options }
-let RUN = null;
-const optsNow = () => RUN ? { ...store.s.opts, ...RUN.o } : store.s.opts;
-function countFor(set, c = optsNow().count) { return set === 'cities' && c > 0 ? c : Infinity; }
-function itemsOf(v, set, count) {
+function countFor(set) { const c = store.s.opts.count; return set === 'cities' && c > 0 ? c : Infinity; }
+function itemsOf(v, set) {
   set = baseSet(set, v);
   if (set === 'continents') return D.conts.slice();
   if (set === 'countries') return D.countries.filter(c => c.quiz && (v.lvl === 0 || c.cont === v.cont.i)).sort((a, b) => a.name.localeCompare(b.name));
@@ -354,7 +351,7 @@ function itemsOf(v, set, count) {
     const src = v.lvl === 3 ? v.region.cities : v.country.cities;
     const m = v.lvl === 3 ? Math.max(0.3, (v.box[3] - v.box[1]) * 0.15) : 0.5;
     // biggest first; places added from MapTap are ranked by population too (see fillPop in learn.js)
-    return src.filter(c => !hidden(c) && (inViewLp(v, c.lp, m) || (!v.insets && inBox(c.lp[0], c.lp[1], reachOf(v), 0.3)))).slice(0, countFor(set, count));
+    return src.filter(c => !hidden(c) && (inViewLp(v, c.lp, m) || (!v.insets && inBox(c.lp[0], c.lp[1], reachOf(v), 0.3)))).slice(0, countFor(set));
   }
   return [];
 }
@@ -1400,7 +1397,7 @@ function pickSet(s) {
   if (frame) refit(); else rebuild();      // the two pictures are framed differently
 }
 function bestKey(mode) {
-  const o = mode === 'sat' ? { outlines: 1, tries: 1, count: store.s.opts.count } : optsNow();
+  const o = mode === 'sat' ? { outlines: 1, tries: 1, count: store.s.opts.count } : store.s.opts;
   return [S.view.key, baseSet(), mode, o.outlines, o.tries, baseSet() === 'cities' ? o.count : ''].join('|');
 }
 function renderBest() {
@@ -1642,7 +1639,7 @@ $('#helpClose').addEventListener('click', () => { $('#help').classList.add('hidd
 $('#resetBtn').addEventListener('click', e => {
   const b = e.currentTarget;
   if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again to reset'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Reset scores'; }, 3000); return; }
-  store.s.best = {}; store.s.hist = []; store.s.med = {}; store.save(); renderBest(); renderList(); delete b.dataset.armed; b.textContent = 'Scores reset';
+  store.s.best = {}; store.s.hist = []; store.save(); renderBest(); renderList(); delete b.dataset.armed; b.textContent = 'Scores reset';
 });
 
 // ============================================================ quiz
@@ -1654,7 +1651,7 @@ function startQuiz(mode, only) {
   if (!S.items.length || S.anim) return;
   if (mode === 'sat') { ST.startSet(); return; }
   closeOpts(); hideCallout(); S.sel = null; markRow();
-  const o = optsNow();
+  const o = store.s.opts;
   Object.assign(Q, {
     on: true, mode, practice: !!only, peek: null, items: shuffle((only || quizItems()).slice()), i: 0, tries: 0, state: new Map(), score: 0, t0: now(), missed: [],
     outlines: !!o.outlines, maxTries: o.tries, cur: null, blink: null, view: S.view, set: S.set, key: bestKey(mode), lock: false
@@ -1759,13 +1756,10 @@ function finishQuiz() {
   const hist = store.s.hist || (store.s.hist = []);
   if (!Q.practice) hist.unshift({ k: Q.view.key, t: Q.view.title, s: Q.set, sl: setLabel(Q.set), m: Q.mode, o: Q.outlines ? 1 : 0, tr: Q.maxTries, n: Q.set === 'cities' ? n : 0, p: pct, ms, d: Date.now() });
   if (hist.length > 300) hist.length = 300;
-  // every place right first time may move a medal
-  const perfect = !Q.missed.length && Q.score === n, moved = perfect && !Q.practice && Q.view.lvl === 2 ? noteRun(Q.view.country, Q.set, Q.mode, n, Date.now()) || [] : [];
   store.save();
   $('#rScore').textContent = pct + '%';
   $('#rMeta').textContent = fmtTime(ms) + (Q.practice ? ' · ' + n + (n === 1 ? ' place' : ' places') : old && !better ? ' · Best ' + old.pct + '%' : better && old ? ' · New best' : '');
   $('#rMissed').innerHTML = ''; $('#rAgain').textContent = Q.practice ? 'Full quiz' : 'Again';
-  medalResult(perfect, moved);
   showMisses(Q.missed); say(pct + '%, ' + (Q.missed.length || 'none') + ' missed');
   answer.blur();
   clearInterval(Q.timer);
@@ -1797,7 +1791,7 @@ function peekMiss(f) {
 }
 $('#peekBack').addEventListener('click', () => { Q.peek = null; $('#peekbar').classList.add('hidden'); $('#result').classList.remove('hidden'); request(); });
 $('#rFix').addEventListener('click', () => { const mode = Q.mode, only = Q.missed.slice(); $('#result').classList.add('hidden'); stopMotion(); endQuiz(true); startQuiz(mode, only); });
-$('#rAgain').addEventListener('click', () => { if (ST.on) { ST.again(); return; } if (medalAgain()) return; const mode = Q.mode; $('#result').classList.add('hidden'); stopMotion(); endQuiz(true); startQuiz(mode); });
+$('#rAgain').addEventListener('click', () => { if (ST.on) { ST.again(); return; } const mode = Q.mode; $('#result').classList.add('hidden'); stopMotion(); endQuiz(true); startQuiz(mode); });
 $('#rDone').addEventListener('click', () => { if (ST.on) { ST.quit(); return; } $('#result').classList.add('hidden'); endQuiz(); });
 function endQuiz(quick) {
   clearInterval(Q.timer);
@@ -1806,7 +1800,6 @@ function endQuiz(quick) {
   $('#hud').classList.add('hidden'); $('#typebar').classList.add('hidden');
   for (const s of ['#searchBtn', '#todayBtn']) $(s).classList.remove('hidden');
   hideCallout();
-  if (RUN) { RUN = null; refreshItems(); }
   renderSheet();
   setSheet('peek');
   if (!quick) refit(); else rebuild();

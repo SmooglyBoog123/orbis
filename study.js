@@ -182,7 +182,6 @@ Object.assign(ST, {
     $('#rMeta').textContent = 'points per tap · ' + n + (n === 1 ? ' place' : ' places') + ' · ' + fmtTime(ms);
     const m = $('#rMissed'); m.innerHTML = '';
     if (ST.missed.length) { const b = document.createElement('b'); b.textContent = ST.missed.join(', '); m.appendChild(b); }
-    $('#rMedal').classList.add('hidden');
     $('#rAgain').textContent = ST.mode === 'today' ? 'Keep going' : 'Again'; showMisses([]);
     tapbar.classList.add('hidden');
     $('#result').classList.remove('hidden');
@@ -252,7 +251,7 @@ function renderToday() {
     l.textContent = i === 0 ? 'Today' : new Date(addDays(Date.now(), i)).toLocaleDateString([], { weekday: 'short' });
     d.append(b, i_, l); wk.appendChild(d);
   });
-  renderMt(); renderDue();
+  renderMt();
 }
 for (const b of $('#tdMin').children) b.addEventListener('click', () => { L.min = +b.dataset.v; saveL(); renderToday(); });
 
@@ -372,7 +371,7 @@ $('#bkFile').addEventListener('change', async e => {
     for (const k in L) delete L[k];
     Object.assign(L, { cards: {}, mt: {}, log: {}, min: 20, sec: 14 }, j.learn); historyL(); migrateL(); showExtras(); saveL();
     if (j.guess && j.guess.d) { GS.d = j.guess.d; GS.f = j.guess.f || []; GS.me = j.guess.me; guessIdx = null; saveG(); }
-    if (j.quiz) { store.s.best = j.quiz.best || {}; store.s.hist = j.quiz.hist || []; store.s.med = j.quiz.med || {}; store.s.medv = j.quiz.medv || 0; store.save(); }
+    if (j.quiz) { store.s.best = j.quiz.best || {}; store.s.hist = j.quiz.hist || []; store.save(); }
     moveSaved();
     renderToday(); renderSheet(); toast('Backup restored');
   } catch (x) { toast('That file isn’t an Orbis backup'); }

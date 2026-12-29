@@ -24,18 +24,11 @@ Phone geography quizzes from the globe down to cities. Plain HTML/CSS/JS for Git
 - A MapTap result counts as a review. **Type in a game** does the same by hand.
 - **Satellite** is a tab of every continent, country and region (`drawSat`, `satNames` in app.js): the NASA picture with everything around the place dimmed, and names. Tapping a country or region there steps in. It shows the places of Cities (or Capitals) and its scores are saved under that name (`baseSet`). Its **Tap quiz** asks them on the bare globe; only misses and guesses go into the reviews.
 
-## Medals
-- Each country has bronze (all regions), silver (25 biggest cities) and gold (both typed), every place right first time. A medal needs three perfect runs, at least 7 and then 30 days apart, and asks for a refresh about 180 days after its last one. The rules are at the top of `medals.js`.
-- Any normal quiz that fits counts (`noteRun`, called by `finishQuiz`). Perfect quizzes already in the history were counted once with their real dates (`seedMedals`, flag `medv`).
-- A country's Stats page shows its picture and three rings: a tap reads a ring, a second tap starts its quiz. `RUN` in app.js lends that quiz one try and 25 cities without changing the player's own options.
-- Stats opens with the medal globe, continents and the list of medals. Today shows one country whose next run is due.
-
 ## Files
 - `index.html`, `style.css`, `app.js` – the app (sections listed at the top of app.js).
 - `sat.js` – satellite globe (WebGL) using NASA Blue Marble tiles from NASA EOSDIS GIBS (public domain), kept offline once seen.
 - `learn.js` – scheduler, MapTap sync, choosing what to study. `study.js` – Today, tap practice, backup screens.
 - `guesses.js` - daily-guess history, past-games reader, friends, history view. Saved apart in `orbis.guess.v1`.
-- `medals.js` – medals: rules, saved runs, rings, the globe in Stats, the line in Today.
 - `stats.js` – stats page (chart button in the sheet). History it needs is recorded in learn.js: `ans` (first tries), `snap` (places known per day), `daily` (MapTap scores, filled from past games by guesses.js). Tap spots: `g` on a card (Orbis taps) and `gs`/`gk`/`gd` on a MapTap entry (daily games only, checked against MapTap's own distance).
 - `themes.js`, `themes.css`, `themes/` - the Old atlas and Classroom themes (Settings, Theme). The paper pictures are made by `_tools/Make-Paper.ps1`. Lettering is loaded from Google Fonts (all SIL Open Font License) the first time a theme is used, then kept for offline use.
 - `lib/d3.min.js` – d3 v7 (projection/drawing maths only).

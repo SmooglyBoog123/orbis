@@ -92,7 +92,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .iconbtn { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; color: var(--ink2); transition: transform .15s var(--ease), background .2s; }
 .actions .iconbtn { background: rgba(23, 39, 29, .07); height: 52px; }
 .iconbtn:active, .mode:active, .btn:active, .row:active { transform: scale(.96); }
-.seg button:active, .textbtn:active, .callout:not(.leaf):active, .tdask:active, .tdstats:active, .gmrow:active, .gmhead button:active, .gsug button:active, button.frrow:active, button.mrow:active, .mline:active, .hrow:active, .srow2:active, .smore:active, .rlist button:active, .row .go:active { opacity: .5; }
+.seg button:active, .textbtn:active, .callout:not(.leaf):active, .tdask:active, .tdstats:active, .gmrow:active, .gmhead button:active, .gsug button:active, button.frrow:active, .hrow:active, .srow2:active, .smore:active, .rlist button:active, .row .go:active { opacity: .5; }
 .iconbtn.on { background: var(--accent-soft); color: var(--accent); }
 .mode {
   flex: 1; height: 52px; border-radius: 14px; background: var(--accent); color: #fff;
@@ -162,22 +162,6 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .sbar { height: 8px; border-radius: 4px; background: rgba(23, 39, 29, .08); overflow: hidden; }
 .sbar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
 .scard > .sbar { margin-top: 10px; }
-
-/* medals */
-.mcard { padding: 16px 12px 8px; text-align: center; } .mgcard { padding: 14px 10px 12px; }
-.cpic, .mglobe { display: block; width: 100%; } .mglobe { touch-action: pan-y; cursor: grab; }
-.mrings { display: flex; justify-content: center; align-items: center; gap: 12px; min-height: 112px; margin-top: 14px; }
-.mring { border-radius: 50%; padding: 0; display: grid; transition: transform .15s var(--ease); } .mring.sel { transform: scale(1.07); } .mring:active { transform: scale(.95); }
-.ring { width: auto; height: auto; stroke: var(--m); fill: none; stroke-linecap: round; flex: none; } .ring .off { stroke: rgba(23, 39, 29, .13); } .ring .full { fill: var(--m); stroke: none; } .ring .empty { fill: rgba(23, 39, 29, .05); stroke: none; } .ring .on { stroke: #fff; } .ring .none { stroke: #8b978f; } .ring.old { opacity: .45; }
-.mline { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 16px; color: var(--ink2); } .mline b { font-weight: 650; color: var(--ink); } .mline svg { width: 16px; height: 16px; color: var(--ink3); }
-.mleg { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; } .mleg span { display: flex; align-items: center; gap: 5px; } .mleg i { width: 11px; height: 11px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .25); }
-.mrow { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; text-align: left; font-size: 15px; } .mrow + .mrow { border-top: .5px solid var(--line); } .mrow small { font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; } .mrow svg { width: 16px; height: 16px; color: var(--ink3); flex: none; }
-.mn { flex: 1; min-width: 0; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mbar { flex: 0 0 42%; display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(23, 39, 29, .08); } .mbar i { display: block; height: 100%; } .mbar + small { min-width: 56px; text-align: right; }
-.disc { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--m); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .45), 0 0 0 .5px rgba(0, 0, 0, .25); } .disc.old { opacity: .4; }
-.rmedal { margin-top: 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; } .rmedal small { font-size: 15px; color: var(--ink2); }
-#tdMedal span { display: flex; align-items: center; gap: 10px; }
-#tdMedal .ring { width: 34px; height: 34px; color: inherit; }
 
 /* recent quizzes */
 .hrow { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 16px; min-height: 64px; text-align: left; border-bottom: .5px solid var(--line); }

@@ -145,6 +145,3 @@
 .t-school .btn.danger { color: #c1301f; } .t-school .prompt.ok { color: #8fdc9f; } .t-school .prompt.bad, .t-school .prompt small.note { color: #ff9a87; }
 .t-school .hud.flash-ok { box-shadow: inset 0 -8px 0 #3a9150; } .t-school .hud.flash-bad { box-shadow: inset 0 -8px 0 #d63d2b; }
 .t-school .opt { font-size: 17px; }
-/* medals */
-.t-atlas .mrow, .t-atlas .mline { font-size: 18px; } .t-atlas .mrow small, .t-atlas .mleg, .t-atlas .rmedal small { font-size: 15.5px; font-style: italic; } .t-atlas .mn { font-weight: 500; }
-.t-school .mrow, .t-school .mline { font-size: 17px; } .t-school .mrow { border-color: rgba(31, 30, 28, .22); } .t-school .mbar { border-radius: 0; }
