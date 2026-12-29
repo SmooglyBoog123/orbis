@@ -13,6 +13,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="live.css">
 <title>Orbis</title>
 </head>
 <body>
@@ -173,10 +174,14 @@
     <p>The <b>Satellite</b> tab shows a place from space, with names; tap a country or region there to step in. Its <b>Tap quiz</b> asks the same places on the bare picture. Only misses and guesses are added to your reviews, because you already know roughly where to look.</p>
     <h3>Stats</h3>
     <p>The chart button next to a place name shows how you are doing there. <b>Known</b> means you should still remember it in three weeks. <b>Typical miss</b> is the middle distance of your first tries. <b>Remembered at review</b> is how often you were right on places Orbis expected you to know; about 85% means the timing is good.</p>
-    <p><b>Friends:</b> add a MapTap nickname, from Today or the Friends card in Stats, to compare 30-day averages. Their pins (blue) join yours on each daily game you have played. Tap a friend twice to remove them.</p>
+    <p><b>MapTap friends:</b> add a MapTap nickname, from Today or the MapTap friends card in Stats, to compare 30-day averages. Their pins (blue) join yours on each daily game you have played. Tap a friend twice to remove them.</p>
+    <h3>Friends</h3>
+    <p>Pick a nickname in Today, then send your link or read out your code. A green dot means your friend is in Orbis now. Tap a friend to see how many places they know in each country.</p>
+    <p><b>Play together:</b> ten places, everyone at the same moment, up to eight people. While someone has a quiz open, their friends see <b>Join</b>. After a round, the next place comes when everyone has pressed Next, or 15 seconds after the first did.</p>
+    <p>Friends see your nickname, your picture, how many places you know per country, and when you were last here. People in a quiz with you see your nickname, picture, total and taps. That small copy is kept on a server (Supabase). Your guesses, MapTap key and location are not. <b>Delete profile</b>, in Settings, removes it all at once. <a href="privacy.html">Privacy</a></p>
     <h3>Data</h3>
     <p>Satellite picture: NASA Blue Marble, from NASA EOSDIS GIBS. Theme lettering: IM Fell English, Alegreya, League Gothic and Jost, from Google Fonts.</p>
-    <p>Borders, regions and the 7,344 places come from Natural Earth (public domain), with some capitals, names and disputed areas changed. Places you play in MapTap that are not among them are added to the map, search and quizzes, ranked by population (GeoNames, via Open-Meteo). Scores stay on this phone.</p>
+    <p>Borders, regions and the 7,344 places come from Natural Earth (public domain), with some capitals, names and disputed areas changed. Places you play in MapTap that are not among them are added to the map, search and quizzes, ranked by population (GeoNames, via Open-Meteo). Scores stay on this phone; with a nickname, only the copy described under Friends leaves it.</p>
     <button id="resetBtn" class="btn danger">Reset scores</button>
   </div>
 </div>
@@ -189,5 +194,6 @@
 <script src="study.js"></script>
 <script src="stats.js"></script>
 <script src="themes.js"></script>
+<script src="live.js"></script>
 </body>
 </html>

@@ -17,14 +17,21 @@ Phone geography quizzes from the globe down to cities. Plain HTML/CSS/JS for Git
 - **MapTap sync** uses the official API (https://maptap.gg/api) with the player's own key: first time the 1,000 weakest places, later what was played in the two weeks before the last sync (repeats ignored), plus the daily game of today and yesterday. Read-only. The key is kept in this browser's storage and is left out of backups. **Never put a key in this repo.** MapTap's terms ban scraping, so nothing else is read from the site.
 - Synced places Orbis did not have join the map, search, city lists and quizzes on that device (`addExtras` in learn.js). Their population is looked up once by name (Open-Meteo geocoding, GeoNames data, no key) so they rank among the other cities; places with no figure come last and show under Places: All. Near-identical names at the same spot are merged with the built-in place.
 - **Daily guesses**: every round of the player's MapTap daily games is kept (`guesses.js`). Past games are read once, one request every 1.3 s, until 45 days in a row have no game; the line under Sync shows progress and it resumes after a pause. Today lists the latest daily game, with arrows and a calendar for earlier days; each place opens all guesses there as numbered pins with a timeline. A country's stats page does the same for the whole country. Practice taps are not included.
-- **Friends** are MapTap nicknames (up to 10, 30 days each, read with the player's own key). Averages show in the Friends card in Stats (also reached from Today), pins on every daily game shown in Today (days older than a month are read when opened). Today's game is not read before the player has played it.
+- **MapTap friends** are MapTap nicknames (up to 10, 30 days each, read with the player's own key). Averages show in the MapTap friends card in Stats (also reached from Today), pins on every daily game shown in Today (days older than a month are read when opened). Today's game is not read before the player has played it.
 - **Settings** (button beside Done in Today) holds minutes a day, the MapTap account and backup.
 - After a Click or Type quiz, a missed place can be opened on the map (`peekMiss`), or only the missed ones practised (`startQuiz(mode, only)`); practice rounds save no score.
 - A city's name on the map shows its number of daily guesses and opens them (`guessesAt`).
 - A MapTap result counts as a review. **Type in a game** does the same by hand.
 - **Satellite** is a tab of every continent, country and region (`drawSat`, `satNames` in app.js): the NASA picture with everything around the place dimmed, and names. Tapping a country or region there steps in. It shows the places of Cities (or Capitals) and its scores are saved under that name (`baseSet`). Its **Tap quiz** asks them on the bare globe; only misses and guesses go into the reviews.
 
+## Friends and quizzes together
+- Pick a nickname in Today to join. Friends are added by code or link. A friend's page shows how many places they know per country. **Play together** is a ten-place satellite quiz for up to eight people at the same moment. What is shared: [privacy.html](privacy.html).
+- Runs on Supabase (free plan). Progress stays on the phone; the server holds a small copy. Without a nickname nothing is loaded or sent, and without the server the rest of Orbis works as always.
+- `live.js` is the only file that talks to it. The address and publishable key in it are public by design; the database's own rules decide who sees what. **Never put a secret key in this repo.**
+- In a quiz nobody is in charge: the places come with the start, every phone hears every tap, and points follow from the taps. So anyone can drop out, lose the line, or come back.
+
 ## Files
+- `live.js`, `live.css`, `privacy.html` - friends and quizzes together. `lib/supabase.js` - supabase-js 2.121.0 (MIT), loaded only with a nickname. Kept apart in `orbis.live.v1` and `orbis.live.auth`, never in a backup.
 - `index.html`, `style.css`, `app.js` – the app (sections listed at the top of app.js).
 - `sat.js` – satellite globe (WebGL) using NASA Blue Marble tiles from NASA EOSDIS GIBS (public domain), kept offline once seen.
 - `learn.js` – scheduler, MapTap sync, choosing what to study. `study.js` – Today, tap practice, backup screens.
