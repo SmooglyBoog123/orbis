@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="themes.css">
 <link rel="stylesheet" href="live.css">
+<link rel="stylesheet" href="play.css">
 <title>Orbis</title>
 </head>
 <body>
@@ -176,9 +177,16 @@
     <p>The chart button next to a place name shows how you are doing there. <b>Known</b> means you should still remember it in three weeks. <b>Typical miss</b> is the middle distance of your first tries. <b>Remembered at review</b> is how often you were right on places Orbis expected you to know; about 85% means the timing is good.</p>
     <p><b>MapTap friends:</b> add a MapTap nickname, from Today or the MapTap friends card in Stats, to compare 30-day averages. Their pins (blue) join yours on each daily game you have played. Tap a friend twice to remove them.</p>
     <h3>Friends</h3>
-    <p>Pick a nickname in Today, then send your link or read out your code. A green dot means your friend is in Orbis now. Tap a friend to see how many places they know in each country.</p>
-    <p><b>Play together:</b> ten places, everyone at the same moment, up to eight people. While someone has a quiz open, their friends see <b>Join</b>. After a round, the next place comes when everyone has pressed Next, or 15 seconds after the first did.</p>
-    <p>Friends see your nickname, your picture, how many places you know per country, and when you were last here. People in a quiz with you see your nickname, picture, total and taps. That small copy is kept on a server (Supabase). Your guesses, MapTap key and location are not. <b>Delete profile</b>, in Settings, removes it all at once. <a href="privacy.html">Privacy</a></p>
+    <p>Pick a nickname in Today, then send your link or read out your code. A green dot means your friend is in Orbis now. Tap a friend to see their globe, compare it with yours, and start a quiz.</p>
+    <p><b>Quiz together</b> opens the map. Go to any place as usual, then choose:</p>
+    <p><b>Versus:</b> the same quiz for everyone, whenever it suits them. Then the map shows what both of you knew, only you, only your friend, or neither.<br>
+    <b>Coop:</b> take turns, one score. After 30 seconds the turn moves on.<br>
+    <b>Race:</b> type any name; whoever types it first has it. Four seconds for each place.<br>
+    <b>Borders:</b> you each start somewhere and grow by naming a neighbour (countries and regions).<br>
+    <b>Your pick:</b> choose a place for the next player to name. Three lives each.</p>
+    <p>All but Versus need your friend in Orbis at the same time. The plus adds more friends, up to eight players. While someone invites you, a <b>Join</b> button shows at the top.</p>
+    <p><b>Play together</b> is the satellite quiz: ten places, everyone at the same moment. After a round, the next place comes when everyone has pressed Next, or 15 seconds after the first did.</p>
+    <p>Friends see your nickname, your picture, how many places you know per country, and when you were last here. People you play with see your nickname, picture, total, answers and results. That small copy is kept on a server (Supabase). Your guesses, MapTap key and location are not. <b>Delete profile</b>, in Settings, removes it all at once. <a href="privacy.html">Privacy</a></p>
     <h3>Data</h3>
     <p>Satellite picture: NASA Blue Marble, from NASA EOSDIS GIBS. Theme lettering: IM Fell English, Alegreya, League Gothic and Jost, from Google Fonts.</p>
     <p>Borders, regions and the 7,344 places come from Natural Earth (public domain), with some capitals, names and disputed areas changed. Places you play in MapTap that are not among them are added to the map, search and quizzes, ranked by population (GeoNames, via Open-Meteo). Scores stay on this phone; with a nickname, only the copy described under Friends leaves it.</p>
@@ -195,5 +203,6 @@
 <script src="stats.js"></script>
 <script src="themes.js"></script>
 <script src="live.js"></script>
+<script src="play.js"></script>
 </body>
 </html>

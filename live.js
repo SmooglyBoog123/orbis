@@ -1,12 +1,12 @@
 'use strict';
-/* Orbis live: friends, and a quiz together. The only file that talks to the Orbis server (Supabase, free plan).
+/* Orbis live: friends, and the satellite quiz together. Holds the line to the Orbis server (Supabase, free plan); play.js, the friend quizzes, builds on it.
    This phone stays the original: the server holds a small copy (nickname, picture, places known per country).
    Nothing else in Orbis depends on this file. Without a nickname it loads nothing and contacts no one.
    Sections: who I am · server · people · friends card · pages · globe · room · quiz · settings · links */
 const LIVE_URL = 'https://njtwyxxrekdnkjdbxvnz.supabase.co', LIVE_KEY = 'sb_publishable_6D4ORzxBQlTEjtYMcb1agQ_FWodSJLN';      // both are public by design; the database rules protect the data
 
 // ============================================================ who I am. Kept apart from progress and never in a backup
-const LC = (() => { try { return JSON.parse(localStorage.getItem('orbis.live.v1')) || {}; } catch (e) { return {}; } })();      // id, nick, pic, code, friends, sent, picDue
+const LC = (() => { try { return JSON.parse(localStorage.getItem('orbis.live.v1')) || {}; } catch (e) { return {}; } })();      // id, nick, pic, code, friends, sent, picDue, due (results not sent yet), saw (Versus results looked at)
 function saveLC() { try { localStorage.setItem('orbis.live.v1', JSON.stringify(LC)); } catch (e) { /* progress goes first; this is fetched again */ } }
 const joined = () => !!(LC.id && LC.nick);
 const ME = { c: '#ef7a3c', get id() { return LC.id; }, get n() { return LC.nick || ''; }, get pic() { return LC.pic || ''; } };
@@ -52,7 +52,7 @@ async function sendMine() {
   if (j !== LC.sent) { await ask(sb.from('players').update({ known: m.k, total: Math.min(20000, m.n) }).eq('id', LC.id)); LC.sent = j; saveLC(); }
   if (LC.picDue) { await ask(sb.rpc('set_picture', { p: LC.pic || '' })); LC.picDue = false; saveLC(); }
 }
-// says "I am here", sends what changed and fetches the list. Every 15 seconds with Today open, else once a minute
+// says "I am here", sends what changed and fetches the list. Every 10 seconds with friends (they may invite you), else once a minute
 let pulsed = 0, pulsing = null;
 function pulse(force) {
   if (!joined() || (!force && document.visibilityState !== 'visible')) return Promise.resolve();
@@ -64,17 +64,18 @@ function pulse(force) {
     if (s.error) throw s.error;
     if (!s.data.session) { LC.id = null; LC.friends = []; LC.sent = ''; saveLC(); drawCard(); return; }      // the account is gone: the nickname form comes back
     await sendMine();
-    LC.friends = (await ask(sb.rpc('friends_now'))).map(r => ({ id: r.id, nick: r.nick, total: r.total, pic_at: r.pic_at, ago: r.ago, room: r.room })); LC.friends.forEach(meet);
-    saveLC(); drawCard();
-  })().catch(() => { for (const f of LC.friends || []) { f.ago = 1e9; f.room = null; } drawCard(); }).finally(() => { pulsing = null; });
+    if (LC.due && LC.due.length) await sendDue();
+    LC.friends = await ask(sb.rpc('friends_now')); LC.friends.forEach(meet); if (!RM && !GM.on) palette(LC.friends.map(f => f.id));
+    saveLC(); drawCard(); friendNews();
+  })().catch(() => { for (const f of LC.friends || []) { f.ago = 1e9; f.room = f.ask = null; } drawCard(); friendNews(); }).finally(() => { pulsing = null; });
 }
-setInterval(() => { if (Date.now() - pulsed > ($('#today').classList.contains('hidden') ? 59e3 : 14e3)) pulse(); }, 3000);
+setInterval(() => { if (Date.now() - pulsed > (RM || !(LC.friends || []).length ? 59e3 : 9500)) pulse(); }, 3000);
 let awayAt = 0;
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { awayAt = Date.now(); return; } pulse(); if (RM) { if (Date.now() - awayAt > 5000) wake(); else hello(); } });
 window.addEventListener('online', () => { pulse(); if (RM && !RM.up) wake(); });
 
 // ============================================================ people: name, colour, picture or letter
-const PEOPLE = new Map(), COLORS = ['#3b82f6', '#a45bd0', '#1f9d8a', '#d0567c', '#8a6d3b', '#4b57c9', '#2f8f4e'];
+const PEOPLE = new Map(), COLORS = ['#3b82f6', '#a45bd0', '#7a4a2b', '#e0569b', '#2b3a7a', '#c62f3b', '#19b5c9'];      // no green: they colour the map in friend quizzes
 const colorNo = id => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % COLORS.length; };
 function person(id) { if (id === LC.id) return ME; let p = PEOPLE.get(id); if (!p) PEOPLE.set(id, p = { id, n: '', pic: '', c: COLORS[colorNo(id)] }); return p; }
 function meet(row) {
@@ -109,19 +110,7 @@ function nickForm(label, then) {
   f.addEventListener('submit', async e => { e.preventDefault(); if (!i.value.trim() || b.disabled) return; b.disabled = true; i.blur(); try { if (await setNick(i.value)) then(); } catch (x) { toast(errText(x)); } b.disabled = false; });
   return f;
 }
-function palsCard() {
-  const c = card('Friends'); c.id = 'nPals'; c.classList.add('intoday');
-  if (!joined()) { const a = el('a', 'nshare', 'What is shared'); a.href = 'privacy.html'; c.append(nickForm('Join', () => { drawCard(); profile(); }), a); return c; }
-  for (const r of LC.friends || []) {
-    const p = person(r.id), here = r.ago < 120, row = el('div', 'nrow'), b = el('button', 'nmain'), s = el('span', 'nn'); if (!p.n) meet(r);
-    s.append(nameOf(p)); b.append(face(p, here ? 'here' : ''), s); b.setAttribute('aria-label', p.n + ', ' + places(r.total) + ' known' + (here ? ', here now' : '')); b.addEventListener('click', () => openPal(p)); row.append(b);
-    if (r.room) { const j = el('button', 'btn primary njoin', 'Join'); j.setAttribute('aria-label', 'Join ' + p.n + '’s quiz'); j.addEventListener('click', () => lobby(r.room)); row.append(j); }
-    else { b.append(el('small', '', places(r.total))); b.insertAdjacentHTML('beforeend', CHEV); }
-    c.append(row);
-  }
-  const row = el('div', 'nacts'), a = el('button', 'textbtn', 'Add friend'), g = el('button', 'textbtn', 'Play together'); a.addEventListener('click', () => openAdd()); g.addEventListener('click', () => lobby()); row.append(a, g); c.append(row);
-  return c;
-}
+let palsCard = null;      // in play.js
 function drawCard() {
   if ($('#today').classList.contains('hidden')) return;
   const old = $('#nPals'); if (old && old.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;      // not while typing
@@ -173,18 +162,8 @@ function openAdd(code) {
   });
   if (code) box.append(d, c); else box.append(c, d);
 }
-// ---- a friend's globe
-function openPal(p) {
-  const box = page('nPal', p.n, p), c = el('div', 'scard ncard'), cap = el('p', 'ncap'), mine = myKnown();
-  const of = f => f.cities.filter(x => (x.rank || 0) <= 7 && !hidden(x)).length, theirs = f => p.known && p.known[f.code] | 0 || 0, me = f => mine.k[f.code] || 0;
-  const rest = () => { cap.textContent = p.known ? p.n + ' knows ' + places(p.total || 0) + ', you ' + mine.n.toLocaleString() : ''; }; rest();
-  const g = globe(f => { const n = theirs(f); return !n ? '#d3ddd6' : mix('#c3dfcb', '#1d6a3d', Math.min(1, n / Math.min(6, Math.max(1, of(f))))); }, f => { if (!f || !p.known) { rest(); return; } cap.textContent = f.name + ': ' + p.n + ' ' + theirs(f) + ', you ' + me(f) + ' of ' + Math.max(of(f), theirs(f), me(f)); }, p.n + '’s globe');
-  c.append(g, cap);
-  const play = el('button', 'btn primary wide ngo', 'Play together'); play.addEventListener('click', () => lobby('', p));
-  const off = el('button', 'textbtn nquiet', 'Remove friend'); twoTaps(off, async () => { try { await server(); const [a, b] = [LC.id, p.id].sort(); await ask(sb.from('friends').delete().eq('a', a).eq('b', b)); LC.friends = LC.friends.filter(f => f.id !== p.id); saveLC(); shut(); drawCard(); } catch (e) { toast(errText(e)); } });
-  box.append(c, play, off);
-  server().then(() => ask(sb.from('players').select('known,total').eq('id', p.id).maybeSingle())).then(r => { if (r) { p.known = r.known || {}; p.total = r.total; } rest(); g.redraw(); }).catch(e => { if (!p.known) cap.textContent = errText(e); });
-}
+let openPal = null;      // in play.js
+// ---- a globe to turn, each country in a colour
 function globe(color, tap, label) {
   const cv = el('canvas', 'nglobe'), H = 290, k = H / 2 - 6, cam = { lon: 10, lat: 20 }; cv.style.height = H + 'px'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', label); let W = 0, drag = null, raf = 0, sel = null;
   const proj = () => d3.geoOrthographic().clipAngle(90).precision(1).rotate([-cam.lon, -cam.lat]).scale(k).translate([W / 2, H / 2]);
@@ -238,14 +217,15 @@ function present(r, ids) {
 // The server's list is up to 3 seconds behind, so arriving phones also say so themselves; the list is for noticing who dropped out. A short gap in the line is not leaving
 function maybeGone(r, id) { setTimeout(() => { if (RM !== r || !r.up || r.now.has(id) || !r.here.has(id)) return; if (Date.now() - (r.at.get(id) || 0) < 6000) maybeGone(r, id); else gone(r, id); }, 3000); }
 function arrive(id) { const r = RM; r.bye.delete(id); if (r.here.has(id)) return; r.here.add(id); if (!r.now.has(id)) maybeGone(r, id); getNames([id]); roomChanged(); }
-function gone(r, id) { if (!r.here.delete(id)) return; if (LV.on && !LV.ended && LV.who.includes(id)) toast((person(id).n || 'Someone') + ' left'); roomChanged(); }
+function gone(r, id) { if (!r.here.delete(id)) return; playGone(id); if (LV.on && !LV.ended && LV.who.includes(id)) toast((person(id).n || 'Someone') + ' left'); roomChanged(); }
 async function getNames(ids, again) { ids = ids.filter(id => !person(id).n || !again); try { (await ask(sb.from('players').select('id,nick,total,pic_at').in('id', ids))).forEach(meet); } catch (e) { } if (!again && ids.some(id => !person(id).n)) setTimeout(() => getNames(ids, true), 1500); }
 function tell(m) { if (RM && RM.up) RM.ch.send({ type: 'broadcast', event: 'm', payload: { ...m, id: LC.id } }); }
 function leaveRoom() { const r = RM; if (!r) return; tell({ k: 'bye' }); RM = null; clearInterval(r.keep); if (r.ch) sb.removeChannel(r.ch); sb.rpc('leave_room', { r: r.code }).then(() => { }, () => { }); }
 let drawLobby = null;
-function roomChanged() { paletteRoom(); if (drawLobby) drawLobby(); if (LV.on) { calc(); if (!LV.ended) { liveBar(); tick(); } } }
-// eight people, eight colours: whoever comes later in the list gives way
-function paletteRoom() { const used = new Set(); for (const id of everyone()) { if (id === LC.id) continue; let k = colorNo(id); while (used.has(k)) k = (k + 1) % COLORS.length; used.add(k); const p = person(id); if (p.c !== COLORS[k]) { p.c = COLORS[k]; refreshFaces(p); } } }
+function roomChanged() { if (!GM.on) paletteRoom(); if (drawLobby) drawLobby(); playRoom(); if (LV.on) { calc(); if (!LV.ended) { liveBar(); tick(); } } }
+// eight people, eight colours: everyone keeps theirs if they can, whoever comes later in the list gives way
+function palette(ids) { const used = new Set(); for (const id of ids) { if (id === LC.id) continue; const p = person(id); let k = Math.max(0, COLORS.indexOf(p.c)); for (let n = 0; used.has(k) && n < COLORS.length; n++) k = (k + 1) % COLORS.length; used.add(k); if (p.c !== COLORS[k]) { p.c = COLORS[k]; refreshFaces(p); } } }
+const paletteRoom = () => palette(everyone());
 
 // ---- the lobby. Without a code it opens a room, or steps into the one that friend already has open
 async function lobby(code, friend) {
@@ -346,12 +326,12 @@ function calc() {
 }
 const ranked = k => LV.rows.slice().sort((a, b) => b[k] - a[k]);
 function heard(m) {
-  if (typeof m.id !== 'string' || m.id === LC.id) return; if (LV.away) LV.away.delete(m.id);
+  if (typeof m.id !== 'string' || typeof m.k !== 'string' || m.id === LC.id) return; if (LV.away) LV.away.delete(m.id);
   if (m.k === 'bye') { RM.bye.add(m.id); gone(RM, m.id); return; }
   RM.at.set(m.id, Date.now()); if (RM.here.size < 8 || RM.here.has(m.id)) arrive(m.id);
-  if (m.k === 'here') return;
+  if (m.k === 'here') return; if (m.k.startsWith('q-')) { playHeard(m); return; }
   if (m.k === 'start') { if (typeof m.g === 'string' && listOk(m.list) && Array.isArray(m.who) && (!LV.g || LV.room !== RM.code || newer(m.g, LV.g))) { begin(m.g, m.list, m.who.filter(x => typeof x === 'string').slice(0, 8)); } return; }
-  if (m.k === 'hello') { if (m.fresh) tell({ k: 'here' }); if (LV.on) { if (m.g === LV.g) takeTaps(m.id, m.mine); answer_(m); } return; }
+  if (m.k === 'hello') { if (m.fresh) tell({ k: 'here' }); playHello(m); if (LV.on) { if (m.g === LV.g) takeTaps(m.id, m.mine); answer_(m); } return; }
   if (m.k === 'state') { if (m.to !== LC.id) { LV.told = { id: m.to, t: Date.now() }; return; } catchUp(m); return; }
   if (!LV.on || m.g !== LV.g) { hello(); return; }      // something about a quiz this phone missed the start of
   if (!Number.isInteger(m.i) || m.i < 0 || m.i >= LV.list.length) return;
@@ -361,7 +341,7 @@ function heard(m) {
 }
 // back after a gap, or new here: send what I have, and ask how far everyone is (at most once a second)
 let helloT = 0;
-function hello(fresh) { if (!RM || !RM.up || (!fresh && Date.now() - helloT < 1000)) return; helloT = Date.now(); const on = LV.on && LV.room === RM.code; tell({ k: 'hello', fresh: !!fresh, g: on ? LV.g : '', i: on ? LV.i : -1, mine: on ? LV.taps.map(t => t.has(LC.id) ? [t.get(LC.id)] : 0) : [] }); }
+function hello(fresh) { if (!RM || !RM.up || (!fresh && Date.now() - helloT < 1000)) return; helloT = Date.now(); const on = LV.on && LV.room === RM.code; tell({ k: 'hello', fresh: !!fresh, q: playMine(), g: on ? LV.g : '', i: on ? LV.i : -1, mine: on ? LV.taps.map(t => t.has(LC.id) ? [t.get(LC.id)] : 0) : [] }); }
 function takeTaps(id, list) { if (Array.isArray(list)) list.forEach((t, i) => { if (Array.isArray(t)) putTap(i, id, t[0]); }); }
 // one answer is enough: the first in the list gives it, the others only if it stays quiet
 function answer_(m) {
@@ -477,11 +457,11 @@ async function cropPicture(f) {
 }
 profile();
 
-// ============================================================ links: #add=KIWI-LIMA-482 and #play=ROOM (the part after # is never sent to a server)
+// ============================================================ links: #add=KIWI-LIMA-482, #play=ROOM and #quiz=ROOM (the part after # is never sent to a server)
 async function openLink() {
-  const h = location.hash.match(/^#(add|play)=([A-Za-z0-9-]{3,24})$/); if (!h) return; history.replaceState(null, '', location.pathname + location.search);
+  const h = location.hash.match(/^#(add|play|quiz)=([A-Za-z0-9-]{3,24})$/); if (!h) return; history.replaceState(null, '', location.pathname + location.search);
   while (!D.placesReady || !S.view) await new Promise(r => setTimeout(r, 40)); await D.placesReady;
-  if (LV.on && !LV.ended) return; if (h[1] === 'add') openAdd(h[2]); else lobby(h[2].toUpperCase());
+  if (LV.on && !LV.ended) return; if (h[1] === 'add') openAdd(h[2]); else if (h[1] === 'quiz') joinQuiz(h[2].toUpperCase()); else lobby(h[2].toUpperCase());
 }
 window.addEventListener('hashchange', openLink); openLink();
-(async () => { while (!D.placesReady) await new Promise(r => setTimeout(r, 60)); (LC.friends || []).forEach(f => { f.ago = 1e9; f.room = null; meet(f); }); setTimeout(pulse, 1500); })();
+(async () => { while (!D.placesReady) await new Promise(r => setTimeout(r, 60)); (LC.friends || []).forEach(f => { f.ago = 1e9; f.room = f.ask = null; meet(f); }); setTimeout(pulse, 1500); })();

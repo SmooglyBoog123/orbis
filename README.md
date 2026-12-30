@@ -25,13 +25,13 @@ Phone geography quizzes from the globe down to cities. Plain HTML/CSS/JS for Git
 - **Satellite** is a tab of every continent, country and region (`drawSat`, `satNames` in app.js): the NASA picture with everything around the place dimmed, and names. Tapping a country or region there steps in. It shows the places of Cities (or Capitals) and its scores are saved under that name (`baseSet`). Its **Tap quiz** asks them on the bare globe; only misses and guesses go into the reviews.
 
 ## Friends and quizzes together
-- Pick a nickname in Today to join. Friends are added by code or link. A friend's page shows how many places they know per country. **Play together** is a ten-place satellite quiz for up to eight people at the same moment. What is shared: [privacy.html](privacy.html).
+- Pick a nickname in Today to join. Friends are added by code or link. A friend's page shows their globe, compares it with yours, and lists what you played. **Quiz together** opens the map: pick any place, then Versus (same quiz, each in their own time), Coop (take turns), Race (type it first), Borders (grow by naming neighbours) or Your pick (choose for each other, three lives). **Play together** is a ten-place satellite quiz. Up to eight people. What is shared: [privacy.html](privacy.html).
 - Runs on Supabase (free plan). Progress stays on the phone; the server holds a small copy. Without a nickname nothing is loaded or sent, and without the server the rest of Orbis works as always.
-- `live.js` is the only file that talks to it. The address and publishable key in it are public by design; the database's own rules decide who sees what. **Never put a secret key in this repo.**
-- In a quiz nobody is in charge: the places come with the start, every phone hears every tap, and points follow from the taps. So anyone can drop out, lose the line, or come back.
+- `live.js` holds the line to it, and `play.js` (friend quizzes) builds on that. The address and publishable key in it are public by design; the database's own rules decide who sees what. **Never put a secret key in this repo.**
+- In a quiz nobody is in charge: every phone makes the same quiz from a short note, hears every answer, and the score follows from the answers. So anyone can drop out, lose the line, or come back.
 
 ## Files
-- `live.js`, `live.css`, `privacy.html` - friends and quizzes together. `lib/supabase.js` - supabase-js 2.121.0 (MIT), loaded only with a nickname. Kept apart in `orbis.live.v1` and `orbis.live.auth`, never in a backup.
+- `live.js`, `live.css`, `privacy.html` - friends and the satellite quiz together. `play.js`, `play.css` - the friend page and the friend quizzes. `lib/supabase.js` - supabase-js 2.121.0 (MIT), loaded only with a nickname. Kept apart in `orbis.live.v1` and `orbis.live.auth`, never in a backup.
 - `index.html`, `style.css`, `app.js` – the app (sections listed at the top of app.js).
 - `sat.js` – satellite globe (WebGL) using NASA Blue Marble tiles from NASA EOSDIS GIBS (public domain), kept offline once seen.
 - `learn.js` – scheduler, MapTap sync, choosing what to study. `study.js` – Today, tap practice, backup screens.
